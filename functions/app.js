@@ -11,8 +11,54 @@ function send(res, result) {
   res.status(result.status).set('Cache-Control', 'no-store').json(result.json);
 }
 
+// What an error log line says about the request. Never the Authorization header, tokens, codes or tool arguments.
+function requestFacts(req) {
+  const body = req.body;
+  const messages = Array.isArray(body) ? body : body && typeof body === 'object' ? [body] : [];
+  return {
+    method: req.method,
+    path: req.path,
+    rpc: messages.map(m => m && m.method).filter(Boolean),
+    grantType: req.path === '/token' && body ? body.grant_type : undefined,
+    protocolVersion: req.get('mcp-protocol-version') || undefined,
+    hasSession: !!req.get('mcp-session-id'),
+    hasAuth: !!req.get('authorization'),
+    accept: req.get('accept') || undefined,
+    contentType: req.get('content-type') || undefined,
+    userAgent: req.get('user-agent') || undefined,
+  };
+}
+
+// Logs every response with status 400 or above, and every exception, as one structured line each.
+// The response body is captured from res.end, which both Express helpers and the MCP transport finish with.
+function logErrors(req, res, log) {
+  let body = '';
+  const end = res.end;
+  res.end = function (chunk, ...rest) {
+    if (chunk != null && res.statusCode >= 400) body = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+    return end.call(this, chunk, ...rest);
+  };
+  res.on('finish', () => {
+    if (res.statusCode >= 400) log('warn', 'http error', {status: res.statusCode, response: body.slice(0, 500), ...requestFacts(req)});
+  });
+}
+
 // baseUrl(req) gives the public origin, e.g. https://mcp-abc-el.a.run.app
-export function createHandler({oauth, makeMcpServer, baseUrl}) {
+// log(severity, message, fields) writes one structured log line; defaults to nothing.
+export function createHandler({oauth, makeMcpServer, baseUrl, log = () => {}}) {
+  const route = routeRequest({oauth, makeMcpServer, baseUrl});
+  return async (req, res) => {
+    logErrors(req, res, log);
+    try {
+      await route(req, res);
+    } catch (e) {
+      log('error', 'unhandled exception', {error: String(e && e.stack || e), ...requestFacts(req)});
+      if (!res.headersSent) res.status(500).json({error: 'server_error'});
+    }
+  };
+}
+
+function routeRequest({oauth, makeMcpServer, baseUrl}) {
   return async (req, res) => {
     const base = baseUrl(req);
     const path = req.path;

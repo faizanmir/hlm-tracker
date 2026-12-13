@@ -53,6 +53,9 @@ const fakeData = {
 
 // HLM logs the app has copied to hlm~ IDs; empty until a test adds some.
 let copiedSessions = {};
+// Lines the handler logged, and a switch that makes the MCP server throw.
+const logged = [];
+let failMcp = false;
 
 let server, base, clock = Date.UTC(2026, 11, 14), counter = 0;
 before(async () => {
@@ -61,7 +64,8 @@ before(async () => {
     verifyIdToken: async t => { if (t === 'owner-id-token') return {uid: 'owner'}; if (t === 'other-id-token') return {uid: 'someone-else'}; throw new Error('bad'); },
     ownerUid: 'owner', firebaseConfig: {apiKey: 'k'},
   });
-  const handler = createHandler({oauth, makeMcpServer: uid => createMcpServer({uid, data: fakeData, now: () => clock}), baseUrl: () => base});
+  const handler = createHandler({oauth, baseUrl: () => base, log: (severity, message, fields) => logged.push({severity, message, ...fields}),
+    makeMcpServer: uid => { if (failMcp) throw new Error('boom'); return createMcpServer({uid, data: fakeData, now: () => clock}); }});
   server = http.createServer(async (req, res) => {
     // Express-like request/response surface, as Cloud Functions provides.
     const url = new URL(req.url, 'http://x');
@@ -319,4 +323,42 @@ test('get_logs for hlm reads the hlm~ copies once the app has made them, not the
     assert.deepEqual(Object.keys(logs.sessions), ['w1-mon']);
     assert.equal(logs.sessions['w1-mon'].extra['bench-top'].speed, 'Fast');
   } finally { copiedSessions = {}; await client.close(); }
+});
+
+test('error responses are logged with their reason, successes are not, and no secret is logged', async () => {
+  logged.length = 0;
+  await postJSON('/register', {redirect_uris: ['https://evil.example/cb']});
+  await postJSON('/mcp', {jsonrpc: '2.0', id: 1, method: 'tools/list'});
+  const id = await registerClient();
+  await exchange(id, 'not-a-real-code');
+  const client = await connected();
+  await client.listTools();
+  await client.close();
+  const lines = logged.map(l => `${l.status} ${l.path} ${l.rpc?.join() ?? ''}`);
+  assert.ok(lines.some(l => l.startsWith('400 /register')), lines.join('\n'));
+  assert.ok(lines.some(l => l === '401 /mcp tools/list'), lines.join('\n'));
+  const tok = logged.find(l => l.path === '/token');
+  assert.equal(tok.grantType, 'authorization_code');
+  assert.match(tok.response, /invalid_grant/);
+  assert.ok(!logged.some(l => l.status < 400), 'successful requests are not logged');
+  const text = JSON.stringify(logged);
+  assert.ok(!/not-a-real-code|Bearer|tok\d+-|code_verifier/.test(text), 'no codes, tokens or verifiers in logs: ' + text);
+});
+
+test('an exception is logged and answered with 500', async () => {
+  const client = await connected();
+  await client.close();
+  const id = await registerClient();
+  const {access_token} = await (await exchange(id, await codeFor(id))).json();
+  logged.length = 0; failMcp = true;
+  try {
+    const r = await get('/mcp', {method: 'POST', headers: {'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + access_token},
+      body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/list'})});
+    assert.equal(r.status, 500);
+  } finally { failMcp = false; }
+  const ex = logged.find(l => l.message === 'unhandled exception');
+  assert.match(ex.error, /boom/);
+  assert.deepEqual(ex.rpc, ['tools/list']);
+  assert.ok(logged.some(l => l.status === 500), 'the 500 response is logged too');
+  assert.ok(!JSON.stringify(logged).includes(access_token));
 });

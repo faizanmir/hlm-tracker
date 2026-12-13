@@ -1,6 +1,7 @@
 // Cloud Functions entry point: wires real Firestore, Firebase Auth, clock and randomness into the handler.
 import {randomBytes} from 'node:crypto';
 import {onRequest} from 'firebase-functions/v2/https';
+import {logger} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {initializeApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
@@ -32,6 +33,7 @@ function buildHandler() {
     oauth,
     makeMcpServer: uid => createMcpServer({uid, data, now: () => Date.now()}),
     baseUrl: req => 'https://' + (req.get('x-forwarded-host') || req.get('host')),
+    log: (severity, message, fields) => logger[severity](message, fields),
   });
 }
 
