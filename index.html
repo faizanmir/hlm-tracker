@@ -87,6 +87,8 @@ textarea{min-height:64px;resize:vertical;font-size:15px}
 .row.done input{background:var(--done-bg)}
 .row{display:contents}
 .opt .sn{opacity:.6}
+.prev{grid-column:2/-1;font-size:12px;color:var(--muted);margin:-3px 0 2px}
+.prev b{font-weight:600}.prev .up{color:var(--done)}
 .extra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px}
 .btn{border:0;border-radius:8px;padding:11px 14px;font:600 15px var(--f-body);cursor:pointer;background:var(--accent);color:var(--accent-ink)}
 .btn.ghost{background:var(--sunk);color:var(--ink)}
@@ -323,6 +325,16 @@ function bestSet(w,lift){const d=LIFTDAY[lift];const day=buildDay(w,d,orm());con
   const ex=day.items.find(e=>e.lift===lift&&e.main);if(!ex)return null;const arr=(s.sets&&s.sets[ex.id])||{};let best=null;
   Object.values(arr).forEach(x=>{if(!x||!x.done)return;const wt=parseFloat(x.w),r=parseFloat(x.r),rp=parseFloat(x.rpe);if(isNaN(wt))return;if(!best||wt>best.w)best={w:wt,r:isNaN(r)?'':r,rpe:isNaN(rp)?'':rp}});
   if(best){best.speed=(s.speed||{})[ex.id]||'';best.trap=(s.trap||{})[ex.id]||''}return best}
+// Same exercise and set on the same weekday of the previous week, or null.
+function prevEntry(w,d,exId,si){if(w<2)return null;const s=getSess(w-1,d);const x=s&&((s.sets||{})[exId]||{})[si];return x&&(x.w||x.r)?x:null}
+function prevText(w,prev,cur){
+  let t=`Last week (W${w-1}): <b>${esc(prev.w||'–')} × ${esc(prev.r||'–')}</b>${prev.rpe?' @ '+esc(prev.rpe):''}`;
+  const pw=parseFloat(prev.w),cw=parseFloat(cur.w),pr=parseFloat(prev.r),cr=parseFloat(cur.r);
+  if(!isNaN(pw)&&!isNaN(cw)&&cw!==pw)t+=` · <span class="${cw>pw?'up':''}">${cw>pw?'▲ +':'▼ '}${fmt(+Math.abs(cw-pw).toFixed(2))} kg</span>`;
+  else if(!isNaN(pr)&&!isNaN(cr)&&cr!==pr&&(isNaN(pw)||cw===pw))t+=` · <span class="${cr>pr?'up':''}">${cr>pr?'▲ +':'▼ '}${Math.abs(cr-pr)} reps</span>`;
+  else if(!isNaN(pw)&&cw===pw&&cr===pr)t+=' · matched';
+  return t}
+function prevLine(w,d,exId,si,cur,idp){const p=prevEntry(w,d,exId,si);return p?`<span class="prev" id="pv-${idp}">${prevText(w,p,cur)}</span>`:''}
 function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
 function recoveryAlert(){const M=['sleep','appetite','motivation'];const drops=[];
   for(let w=2;w<=11;w++){const a=getWeek(w-1),b=getWeek(w);if(!a||!b){drops[w]=0;continue}let n=0;for(const m of M){if(a[m]&&b[m]&&b[m]<a[m])n++}drops[w]=n}
@@ -377,7 +389,7 @@ function renderDay(w,d){
         <input type="text" inputmode="decimal" id="i-${idp}-w" data-k="w" value="${esc(a.w)}" placeholder="${typeof st.w==='number'?fmt(st.w):'kg'}" aria-label="${esc(ex.name)} set ${si+1} weight">
         <input type="text" inputmode="numeric" id="i-${idp}-r" data-k="r" value="${esc(a.r)}" placeholder="${esc(st.r)}" aria-label="set ${si+1} reps">
         <input type="text" inputmode="decimal" id="i-${idp}-p" data-k="rpe" value="${esc(a.rpe)}" placeholder="RPE" aria-label="set ${si+1} RPE">
-        <button class="chk" id="c-${idp}" data-act="set" aria-pressed="${!!a.done}" aria-label="Set ${si+1} done">✓</button></div>`;
+        <button class="chk" id="c-${idp}" data-act="set" aria-pressed="${!!a.done}" aria-label="Set ${si+1} done">✓</button>${prevLine(w,d,ex.id,si,a,idp)}</div>`;
     });
     h+=`</div>`;
     if(ex.main){h+=`<div class="extra"><select id="sp-${w}-${d}-${ex.id}" data-speed="${ex.id}" aria-label="Bar speed"><option value="">Bar speed</option>${['Fast','Normal','Slow','Grind'].map(o=>`<option${(s.speed||{})[ex.id]===o?' selected':''}>${o}</option>`).join('')}</select>
@@ -492,7 +504,8 @@ app.addEventListener('input',e=>{
   const el=e.target;const {week:w,day:d}=S.view;
   if(el.dataset.k){const row=el.closest('.row');const exId=row.dataset.ex,si=row.dataset.si;const v=el.value.trim();
     const frag={[el.dataset.k]:v};const auto=autoDone(getSess(w,d,true),exId,si,el.dataset.k,v);if(auto!==null)frag.done=auto;
-    patchSess(w,d,{sets:{[exId]:{[si]:frag}}});if(auto!==null)showSetDone(w,d,row,auto);return}
+    patchSess(w,d,{sets:{[exId]:{[si]:frag}}});if(auto!==null)showSetDone(w,d,row,auto);
+    const pv=row.querySelector('.prev'),p=prevEntry(w,d,exId,+si);if(pv&&p)pv.innerHTML=prevText(w,p,getSess(w,d).sets[exId][si]);return}
   if(el.dataset.f){patchSess(w,d,{[el.dataset.f]:el.value});return}
   if(el.dataset.trap){patchSess(w,d,{trap:{[el.dataset.trap]:el.value}});return}
   if(el.dataset.wf){patchWeek(w,{[el.dataset.wf]:el.value});return}
