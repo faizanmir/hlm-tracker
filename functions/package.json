@@ -1,0 +1,20 @@
+{
+  "name": "hlm-tracker-mcp",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "sync": "cp ../program.js ../config.js .",
+    "pretest": "npm run sync",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0",
+    "zod": "^4.6.7"
+  }
+}

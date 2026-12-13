@@ -25,6 +25,7 @@ Decisions already made by the user — do not reopen them:
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |
 | `firestore.rules` | Security rules: only `users/{uid}/**` is readable/writable, and only by that uid. Everything else is denied. |
 | `firebase.json` | Points the Firebase CLI at `firestore.rules` (used for `firebase deploy --only firestore:rules`). |
+| `functions/` | MCP server (Cloud Function `mcp`, asia-south1, Node 22). Connector URL `https://mcp-993488959745.asia-south1.run.app/mcp`. OAuth 2.1 with DCR + PKCE; sign-in is Firebase Google sign-in, owner only (`OWNER_UID` in gitignored `functions/.env`). Tests: `cd functions && npm test`. Deploy: `firebase deploy --only functions`. |
 | `.nojekyll` | Stops GitHub Pages from running Jekyll. |
 | `README.md` | Human-readable setup notes (the same steps as below, in short). |
 

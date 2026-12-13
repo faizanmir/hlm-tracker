@@ -1,5 +1,11 @@
 {
   "firestore": {
     "rules": "firestore.rules"
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", "test", ".gitignore"],
+    "predeploy": ["cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\""]
   }
 }

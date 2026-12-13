@@ -1,0 +1,6 @@
+node_modules/
+# Copied from the project root by `npm run sync` and the deploy predeploy step.
+program.js
+config.js
+# Holds OWNER_UID.
+.env
