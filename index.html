@@ -157,7 +157,7 @@ body{margin:0}
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {firebaseConfig} from "./config.js";
 import {MON,dstr,LIFTS,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN} from "./program.js";
@@ -260,10 +260,65 @@ function programBlock(id,p){
       return {type:'train',title:x.title||'Training',warmup:x.warmup,items:x.items.map(it=>({id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',
         lift:it.lift,main:it.main?1:0,singles:it.singles?1:0,sets:it.sets.map(st=>({w:resolveLoad(st.load,o),r:st.reps,rpe:st.rpe,opt:st.opt?1:0}))}))}}}}
 // All usable blocks in date order, plus programs that failed validation.
-function allBlocks(){const list=[HLM],bad=[];
+function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});else list.push(programBlock(id,p))}
+  // The built-in HLM block is the fallback whenever there is no valid programs/hlm document.
+  if(!list.some(b=>b.id===HLM.id))list.push(HLM);
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
 // The chosen block, else the one running today, else the last one already started, else the first.
+// ---------- Editable HLM ----------
+// The HLM block as a program document, built by sampling buildDay so names, notes and structure match it exactly.
+// Each numeric load is recomputed with one 1RM doubled at a time: the lift whose change moves the load is its base,
+// and the two samples give its percentage and any kg add-on. Loads that no 1RM moves are fixed kg (the SEC table).
+// HLM_SAMPLE is a multiple of 2.5 large enough that MROUND never discards a digit of any percentage.
+const HLM_SAMPLE=2.5e8;
+function hlmProgram(){
+  const base={s:HLM_SAMPLE,b:HLM_SAMPLE,d:HLM_SAMPLE};
+  const LIFT_KEYS=[['squat','s'],['bench','b'],['dead','d']];
+  const days={},weekMeta={};
+  for(let w=1;w<=HLM.weeks;w++){
+    const k=WK[w],m={label:k.label,ph:k.ph,n:k.n,rule:weekRule(w),scheme:scheme(w)};
+    if(k.deload)m.deload=true;if(k.test)m.test=true;weekMeta[w]=m;
+    for(let d=0;d<7;d++){
+      const day=buildDay(w,d,base),key='w'+w+'-'+DAYID[d];
+      if(day.type!=='train'){days[key]={type:day.type,title:day.title,text:day.text};continue}
+      const probes=LIFT_KEYS.map(([lift,o])=>[lift,buildDay(w,d,Object.assign({},base,{[o]:2*HLM_SAMPLE}))]);
+      days[key]={type:'train',title:day.title,warmup:HLM.warmup(day),items:day.items.map((ex,i)=>{
+        const it={id:ex.id,name:ex.name,sets:ex.sets.map((st,j)=>{
+          let load=st.w;
+          if(typeof st.w==='number'){const hit=probes.find(([,p])=>p.items[i].sets[j].w!==st.w);
+            if(hit){const pct=Math.round((hit[1].items[i].sets[j].w-st.w)/HLM_SAMPLE*1e9)/1e9;const plus=Math.round((st.w-pct*HLM_SAMPLE)*100)/100;
+              load={pct,of:hit[0]};if(plus)load.plus=plus}}
+          const x={load,reps:st.r};if(st.rpe)x.rpe=st.rpe;if(st.opt)x.opt=true;return x})};
+        if(ex.rpe)it.rpe=ex.rpe;if(ex.note)it.note=ex.note;if(ex.lift)it.lift=ex.lift;if(ex.main)it.main=true;if(ex.singles)it.singles=true;
+        return it})}}}
+  return {name:HLM.name,start:HLM_SPAN.start,weeks:HLM.weeks,warmup:WARMUP,weekMeta,days}}
+// Everything a view shows about one day, in a form two day builders can be compared on.
+function dayShape(blk,w,d,o){const x=blk.day(w,d,o);
+  if(x.type!=='train')return {type:x.type,title:x.title,text:x.text};
+  return {type:x.type,title:x.title,warmup:blk.warmup(x),items:x.items.map(e=>({id:e.id,name:e.name,rpe:e.rpe||'',note:e.note||'',lift:e.lift||null,
+    main:!!e.main,singles:!!e.singles,sets:e.sets.map(st=>({w:st.w,r:st.r,rpe:st.rpe||null,opt:!!st.opt}))}))}}
+const weekShape=(blk,w)=>{const k=blk.wk(w);return {label:k.label,ph:k.ph,n:k.n??null,deload:!!k.deload,test:!!k.test,rule:blk.rule(w),scheme:blk.scheme(w)}};
+// Differences between a program document and the built-in HLM block, for every day and every 1RM from 50 to 300 kg.
+function hlmDifferences(prog){
+  const blk=programBlock(HLM.id,prog),out=[];
+  if(blk.start.getTime()!==HLM.start.getTime()||blk.weeks!==HLM.weeks)out.push('dates differ');
+  for(let w=1;w<=HLM.weeks;w++)if(JSON.stringify(weekShape(blk,w))!==JSON.stringify(weekShape(HLM,w)))out.push(`week ${w} details differ`);
+  for(let v=50;v<=300&&out.length<5;v+=2.5){const o={s:v,b:v,d:v};
+    for(let w=1;w<=HLM.weeks;w++)for(let d=0;d<7;d++)
+      if(JSON.stringify(dayShape(blk,w,d,o))!==JSON.stringify(dayShape(HLM,w,d,o))){out.push(`w${w}-${DAYID[d]} differs at 1RM ${v}`);break}}
+  return out}
+// Creates users/{uid}/programs/hlm once, so Claude can edit the HLM block. Logs are not touched: HLM keeps its log IDs.
+// The transaction reads from the server, so a device with a stale or empty cache can never overwrite an edited copy;
+// offline it fails and the next load tries again. Until the document exists the built-in block is used.
+let hlmCopyTried=false;
+async function ensureEditableHLM(){
+  if(hlmCopyTried||!uid||S.programs[HLM.id])return;hlmCopyTried=true;
+  const prog=hlmProgram();const problems=validateProgram(HLM.id,prog).concat(hlmDifferences(prog));
+  if(problems.length){console.warn('Editable HLM copy not created:',problems);return}
+  const ref=doc(fs,'users',uid,'programs',HLM.id);
+  try{await runTransaction(fs,async tx=>{const cur=await tx.get(ref);if(cur.exists())return;tx.set(ref,Object.assign({},prog,{updatedAt:serverTimestamp()}))})}
+  catch(e){hlmCopyTried=false;console.warn('Editable HLM copy not created yet:',e.code||e.message)}}
 function pickBlock(list){
   const chosen=list.find(b=>b.id===S.view.block);if(chosen)return chosen;
   const t=new Date();t.setHours(0,0,0,0);
@@ -338,6 +393,7 @@ function subscribe(){
         const d=clean(ch.doc.data());
         if(col==='settings'){if(id==='main')S.settings={s:+d.s||142.5,b:+d.b||120,d:+d.d||205}}else S[col][id]=d}
       if(!snap.metadata.fromCache&&!inflight&&!Object.keys(pending).length)setSync('Synced');
+      if(col==='programs')ensureEditableHLM();
       requestRender();
     },e=>{setSync('Sync error – '+(e.code||'reload'));console.warn(e)}));
   }
@@ -557,14 +613,14 @@ function renderWeekLog(w){
     <p class="note" style="margin-top:8px">1 = poor, 5 = great. If two or more markers drop for two consecutive weeks, pull the next deload forward.</p>
     <label class="f" for="wn-${w}" style="margin-top:10px">Week notes<textarea id="wn-${w}" data-wf="note" placeholder="Recovery, life stress, anything worth remembering">${esc(wl.note)}</textarea></label></div>`;
   const al=recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Per the program: pull the next deload forward.</div>`;
-  if(w===1&&B===HLM)h+=renderTMProtocol();
+  if(w===1&&B.id===HLM.id)h+=renderTMProtocol();
   return h;
 }
 function renderTMProtocol(){return `<div class="card"><h3>TM correction after Week 1</h3><ol class="ol"><li>RPE 6 or below, bar fast<span>Raise Squat/Deadlift 1RM by 10 kg and Bench by 5 kg in Block → 1RM inputs.</span></li><li>RPE 7–8, hard but clean<span>Numbers are correct. Change nothing.</span></li><li>RPE 9, slow grind<span>Drop the relevant 1RM by 5 kg and repeat the week.</span></li></ol></div>`}
 
 function renderBlock(){
   const o=orm();
-  const isHLM=B===HLM;const {bad}=allBlocks();
+  const isHLM=B.id===HLM.id;const {bad}=allBlocks();
   let h=isHLM?`<div class="head"><div class="eyebrow">Block started Mon 5 Oct 2026 · Max estimate week 14–20 Dec</div><h2>11-week overview</h2></div>`
     :`<div class="head"><div class="eyebrow">${esc(B.name)} · starts Mon ${dstr(B.start)} ${B.start.getFullYear()}</div><h2>${B.weeks}-week overview</h2></div>`;
   for(const x of bad)h+=`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;

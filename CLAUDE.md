@@ -49,6 +49,9 @@ Decisions already made by the user — do not reopen them:
   users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those blocks
   ```
   The HLM block is built in (`HLM` object) and keeps its unprefixed IDs. Views read the selected block through `B`.
+  `programs/hlm` is an editable copy of the HLM block (so Claude can change it). The app creates it once, in a
+  create-only transaction, from `hlmProgram()` (samples `buildDay`), after `hlmDifferences()` finds no difference for
+  1RMs 50–300 kg. When it is valid it replaces the built-in block; when missing or invalid the built-in block is used.
   A program that fails `validateProgram()` is skipped and listed on the Block tab.
 - **Writes** go through `patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document, then calls
   `setDoc(ref, fragment, {merge: true})` with **only the changed fields**. That way two devices editing different sets of
