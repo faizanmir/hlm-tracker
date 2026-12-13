@@ -8,11 +8,13 @@ export const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','N
 export function dstr(x){return x.getDate()+' '+MON[x.getMonth()]}
 export const LIFTS=['squat','bench','dead'];
 export const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
-// Later blocks are program documents in users/{uid}/programs/{id}. Their logs use document IDs prefixed "{id}~".
+// Blocks are program documents in users/{uid}/programs/{id}. Their logs use document IDs prefixed "{id}~",
+// except id "hlm" (the HLM block made editable), whose logs keep the original unprefixed IDs.
 // Shape: {name, start:"YYYY-MM-DD" (a Monday), weeks, notes?, warmup?:[text],
-//   weekMeta?:{"1":{label, ph:"vol|int|del|test", deload?, rule?, scheme?}},
-//   days:{"w1-mon":{type:"train|recovery|rest", title?, text?, items?:[{id, name, lift?, main?, singles?, rpe?, note?,
-//     sets:[{load: kg number | {pct, of:"squat|bench|dead"} | text, reps, rpe?, opt?}]}]}}}
+//   weekMeta?:{"1":{label, ph:"vol|int|del|test", n?, deload?, test?, rule?, scheme?}},
+//   days:{"w1-mon":{type:"train|recovery|rest", title?, text?, warmup?:[text], items?:[{id, name, lift?, main?, singles?, rpe?, note?,
+//     sets:[{load: kg number | {pct, of:"squat|bench|dead", plus?: kg} | text, reps, rpe?, opt?}]}]}}}
+// A percent load is MROUND(1RM × pct, 2.5) + plus.
 // Days that are not listed are rest days.
 export const PROGRAM_ID=/^[a-z0-9-]{1,40}$/;
 export const DAYKEY=/^w(\d+)-(mon|tue|wed|thu|fri|sat|sun)$/;
@@ -21,12 +23,15 @@ export function parseDate(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');if(
 export function loadError(l){
   if(typeof l==='number')return l>0&&l<1000?null:'kg must be between 0 and 1000';
   if(typeof l==='string')return l.trim()?null:'load is empty';
-  if(isObj(l))return LIFTS.includes(l.of)&&typeof l.pct==='number'&&l.pct>0&&l.pct<=1.5?null:'a percent load needs pct (0–1.5) and of (squat, bench or dead)';
+  if(isObj(l)){
+    if(!LIFTS.includes(l.of)||typeof l.pct!=='number'||!(l.pct>0&&l.pct<=1.5))return 'a percent load needs pct (0–1.5) and of (squat, bench or dead)';
+    if(l.plus!=null&&(typeof l.plus!=='number'||Math.abs(l.plus)>100))return 'plus must be a kg number between -100 and 100';
+    return null}
   return 'load is required'}
 // Returns a list of problems; an empty list means the program can be used.
 export function validateProgram(id,p){
   const e=[];
-  if(!PROGRAM_ID.test(id)||id==='hlm')e.push('id must be 1–40 lowercase letters, digits or dashes, and not "hlm"');
+  if(!PROGRAM_ID.test(id))e.push('id must be 1–40 lowercase letters, digits or dashes');
   if(!isObj(p))return e.concat('program is not an object');
   if(typeof p.name!=='string'||!p.name.trim())e.push('name is required');
   const st=parseDate(p.start);if(!st)e.push('start must be a date like 2026-12-21');else if(st.getDay()!==1)e.push('start must be a Monday');
@@ -37,6 +42,7 @@ export function validateProgram(id,p){
     if(+m[1]<1||+m[1]>p.weeks)e.push(`${k}: week is outside 1–${p.weeks}`);
     if(!isObj(day)||!['train','recovery','rest'].includes(day.type)){e.push(`${k}: type must be train, recovery or rest`);continue}
     if(day.type!=='train')continue;
+    if(day.warmup!=null&&(!Array.isArray(day.warmup)||!day.warmup.every(t=>typeof t==='string')))e.push(`${k}: warmup must be a list of text lines`);
     if(!Array.isArray(day.items)||!day.items.length){e.push(`${k}: a train day needs at least one exercise`);continue}
     const ids=new Set();
     day.items.forEach((it,i)=>{const at=`${k} exercise ${i+1}`;
@@ -130,6 +136,8 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,
 
 // Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
 export function blockSpans(programs){
-  const list=[{id:HLM_SPAN.id,name:HLM_SPAN.name,start:parseDate(HLM_SPAN.start),weeks:HLM_SPAN.weeks}];
+  const list=[];
   for(const [id,p] of Object.entries(programs||{}))if(!validateProgram(id,p).length)list.push({id,name:p.name,start:parseDate(p.start),weeks:p.weeks});
+  // A valid programs/hlm document replaces the built-in HLM block's dates.
+  if(!list.some(b=>b.id===HLM_SPAN.id))list.push({id:HLM_SPAN.id,name:HLM_SPAN.name,start:parseDate(HLM_SPAN.start),weeks:HLM_SPAN.weeks});
   return list.sort((a,b)=>a.start-b.start)}

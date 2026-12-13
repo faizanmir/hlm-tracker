@@ -248,15 +248,16 @@ let B=HLM;
 function todayIn(b){const t=new Date();t.setHours(0,0,0,0);const diff=Math.floor((t-b.start)/864e5);return {w:Math.floor(diff/7)+1,d:((diff%7)+7)%7}}
 const dayOf=(w,d)=>B.day(w,d,orm());
 
-const resolveLoad=(l,o)=>isObj(l)?mr(o[l.of[0]]*l.pct):l;
+const resolveLoad=(l,o)=>isObj(l)?mr(o[l.of[0]]*l.pct)+(l.plus||0):l;
 function programBlock(id,p){
-  const meta=w=>{const m=(p.weekMeta||{})[w]||{};return {label:m.label||'Week '+w,ph:PHASES.includes(m.ph)?m.ph:'vol',deload:!!m.deload,rule:m.rule||'',scheme:m.scheme||''}};
-  return {id,name:p.name,prefix:id+'~',start:parseDate(p.start),weeks:p.weeks,
-    wk:meta,rule:w=>meta(w).rule,scheme:w=>meta(w).scheme,warmup:()=>p.warmup||[],
+  const meta=w=>{const m=(p.weekMeta||{})[w]||{};const k={label:m.label||'Week '+w,ph:PHASES.includes(m.ph)?m.ph:'vol',deload:!!m.deload,test:!!m.test,rule:m.rule||'',scheme:m.scheme||''};
+    if(Number.isInteger(m.n))k.n=m.n;return k};
+  return {id,name:p.name,prefix:id===HLM.id?'':id+'~',start:parseDate(p.start),weeks:p.weeks,
+    wk:meta,rule:w=>meta(w).rule,scheme:w=>meta(w).scheme,warmup:day=>day.warmup||p.warmup||[],
     day:(w,d,o)=>{const x=p.days['w'+w+'-'+DAYID[d]];
       if(!x||x.type==='rest')return {type:'rest',title:(x&&x.title)||'Rest',text:(x&&x.text)||'Rest day.'};
       if(x.type==='recovery')return {type:'recovery',title:x.title||'Active recovery',text:x.text||''};
-      return {type:'train',title:x.title||'Training',items:x.items.map(it=>({id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',
+      return {type:'train',title:x.title||'Training',warmup:x.warmup,items:x.items.map(it=>({id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',
         lift:it.lift,main:it.main?1:0,singles:it.singles?1:0,sets:it.sets.map(st=>({w:resolveLoad(st.load,o),r:st.reps,rpe:st.rpe,opt:st.opt?1:0}))}))}}}}
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[HLM],bad=[];
