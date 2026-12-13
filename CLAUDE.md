@@ -42,6 +42,12 @@ Decisions already made by the user — do not reopen them:
   users/{uid}/weeks/w4          { bw, sleep, appetite, motivation, note, updatedAt }
   ```
   Session IDs: `w{1..11}-{mon|tue|wed|thu|fri|sat|sun}`. At most 77 session docs plus 11 week docs plus 1 settings doc.
+  ```
+  users/{uid}/programs/{programId}   later blocks; shape documented above validateProgram() in index.html
+  users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those blocks
+  ```
+  The HLM block is built in (`HLM` object) and keeps its unprefixed IDs. Views read the selected block through `B`.
+  A program that fails `validateProgram()` is skipped and listed on the Block tab.
 - **Writes** go through `patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document, then calls
   `setDoc(ref, fragment, {merge: true})` with **only the changed fields**. That way two devices editing different sets of
   the same day don't clobber each other.

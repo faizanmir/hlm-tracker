@@ -245,6 +245,70 @@ const HLM={id:'hlm',name:'HLM Block',prefix:'',start:START,weeks:11,
 let B=HLM;
 function todayIn(b){const t=new Date();t.setHours(0,0,0,0);const diff=Math.floor((t-b.start)/864e5);return {w:Math.floor(diff/7)+1,d:((diff%7)+7)%7}}
 const dayOf=(w,d)=>B.day(w,d,orm());
+
+// Later blocks are program documents in users/{uid}/programs/{id}. Their logs use document IDs prefixed "{id}~".
+// Shape: {name, start:"YYYY-MM-DD" (a Monday), weeks, notes?, warmup?:[text],
+//   weekMeta?:{"1":{label, ph:"vol|int|del|test", deload?, rule?, scheme?}},
+//   days:{"w1-mon":{type:"train|recovery|rest", title?, text?, items?:[{id, name, lift?, main?, singles?, rpe?, note?,
+//     sets:[{load: kg number | {pct, of:"squat|bench|dead"} | text, reps, rpe?, opt?}]}]}}}
+// Days that are not listed are rest days.
+const PROGRAM_ID=/^[a-z0-9-]{1,40}$/;
+const DAYKEY=/^w(\d+)-(mon|tue|wed|thu|fri|sat|sun)$/;
+const PHASES=['vol','int','del','test'];
+function parseDate(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');if(!m)return null;const x=new Date(+m[1],m[2]-1,+m[3]);return x.getDate()===+m[3]?x:null}
+function loadError(l){
+  if(typeof l==='number')return l>0&&l<1000?null:'kg must be between 0 and 1000';
+  if(typeof l==='string')return l.trim()?null:'load is empty';
+  if(isObj(l))return LIFTS.includes(l.of)&&typeof l.pct==='number'&&l.pct>0&&l.pct<=1.5?null:'a percent load needs pct (0–1.5) and of (squat, bench or dead)';
+  return 'load is required'}
+// Returns a list of problems; an empty list means the program can be used.
+function validateProgram(id,p){
+  const e=[];
+  if(!PROGRAM_ID.test(id)||id==='hlm')e.push('id must be 1–40 lowercase letters, digits or dashes, and not "hlm"');
+  if(!isObj(p))return e.concat('program is not an object');
+  if(typeof p.name!=='string'||!p.name.trim())e.push('name is required');
+  const st=parseDate(p.start);if(!st)e.push('start must be a date like 2026-12-21');else if(st.getDay()!==1)e.push('start must be a Monday');
+  if(!Number.isInteger(p.weeks)||p.weeks<1||p.weeks>52)e.push('weeks must be a whole number from 1 to 52');
+  if(!isObj(p.days)){e.push('days is required');return e}
+  for(const [k,day] of Object.entries(p.days)){
+    const m=DAYKEY.exec(k);if(!m){e.push(`${k}: day key must look like w1-mon`);continue}
+    if(+m[1]<1||+m[1]>p.weeks)e.push(`${k}: week is outside 1–${p.weeks}`);
+    if(!isObj(day)||!['train','recovery','rest'].includes(day.type)){e.push(`${k}: type must be train, recovery or rest`);continue}
+    if(day.type!=='train')continue;
+    if(!Array.isArray(day.items)||!day.items.length){e.push(`${k}: a train day needs at least one exercise`);continue}
+    const ids=new Set();
+    day.items.forEach((it,i)=>{const at=`${k} exercise ${i+1}`;
+      if(!isObj(it)){e.push(`${at}: not an object`);return}
+      if(!PROGRAM_ID.test(it.id||''))e.push(`${at}: id must be lowercase letters, digits or dashes`);else if(ids.has(it.id))e.push(`${at}: duplicate id ${it.id}`);else ids.add(it.id);
+      if(typeof it.name!=='string'||!it.name.trim())e.push(`${at}: name is required`);
+      if(it.lift!=null&&!LIFTS.includes(it.lift))e.push(`${at}: lift must be squat, bench or dead`);
+      if(!Array.isArray(it.sets)||!it.sets.length||it.sets.length>20){e.push(`${at}: needs 1–20 sets`);return}
+      it.sets.forEach((x,j)=>{const le=loadError(x&&x.load);if(le)e.push(`${at} set ${j+1}: ${le}`);
+        if(!x||!['number','string'].includes(typeof x.reps)||x.reps==='')e.push(`${at} set ${j+1}: reps is required`)})})}
+  return e}
+const resolveLoad=(l,o)=>isObj(l)?mr(o[l.of[0]]*l.pct):l;
+function programBlock(id,p){
+  const meta=w=>{const m=(p.weekMeta||{})[w]||{};return {label:m.label||'Week '+w,ph:PHASES.includes(m.ph)?m.ph:'vol',deload:!!m.deload,rule:m.rule||'',scheme:m.scheme||''}};
+  return {id,name:p.name,prefix:id+'~',start:parseDate(p.start),weeks:p.weeks,
+    wk:meta,rule:w=>meta(w).rule,scheme:w=>meta(w).scheme,warmup:()=>p.warmup||[],
+    day:(w,d,o)=>{const x=p.days['w'+w+'-'+DAYID[d]];
+      if(!x||x.type==='rest')return {type:'rest',title:(x&&x.title)||'Rest',text:(x&&x.text)||'Rest day.'};
+      if(x.type==='recovery')return {type:'recovery',title:x.title||'Active recovery',text:x.text||''};
+      return {type:'train',title:x.title||'Training',items:x.items.map(it=>({id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',
+        lift:it.lift,main:it.main?1:0,singles:it.singles?1:0,sets:it.sets.map(st=>({w:resolveLoad(st.load,o),r:st.reps,rpe:st.rpe,opt:st.opt?1:0}))}))}}}}
+// All usable blocks in date order, plus programs that failed validation.
+function allBlocks(){const list=[HLM],bad=[];
+  for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});else list.push(programBlock(id,p))}
+  list.sort((a,b)=>a.start-b.start);return {list,bad}}
+// The chosen block, else the one running today, else the last one already started, else the first.
+function pickBlock(list){
+  const chosen=list.find(b=>b.id===S.view.block);if(chosen)return chosen;
+  const t=new Date();t.setHours(0,0,0,0);
+  return list.find(b=>{const x=todayIn(b);return x.w>=1&&x.w<=b.weeks})||[...list].reverse().find(b=>b.start<=t)||list[0]}
+function applyBlock(b){
+  const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
+  if(TODAY.w>=1&&TODAY.w<=b.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else{S.view.week=TODAY.w>b.weeks?b.weeks:1;S.view.day=0}}
+const phaseLabel=k=>(k.n!=null?'Phase '+k.n+' ':'')+k.label;
 // Day index and heaviest numeric target of the main sets for a lift in week w. kg is null for singles (test) days.
 function liftTarget(w,lift){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.type!=='train')continue;
   const ex=day.items.filter(e=>e.lift===lift&&e.main);if(!ex.length)continue;
@@ -253,7 +317,7 @@ function liftTarget(w,lift){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.typ
   return null}
 
 // ---------- State ----------
-const S={sessions:{},weeks:{},settings:{s:142.5,b:120,d:205},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
+const S={sessions:{},weeks:{},programs:{},settings:{s:142.5,b:120,d:205},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
 let TODAY=todayIn(B);
 if(TODAY.w>=1&&TODAY.w<=B.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else if(TODAY.w>B.weeks){S.view.week=B.weeks}
 try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
@@ -302,7 +366,7 @@ let unsubs=[];
 function clean(d){const x=Object.assign({},d);delete x.updatedAt;return JSON.parse(JSON.stringify(x))}
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];
-  for(const col of ['sessions','weeks','settings']){
+  for(const col of ['sessions','weeks','settings','programs']){
     unsubs.push(onSnapshot(collection(fs,'users',uid,col),{includeMetadataChanges:false},snap=>{
       for(const ch of snap.docChanges()){const id=ch.doc.id,k=col+'/'+id;if(pending[k])continue;
         if(ch.type==='removed'){if(col!=='settings')delete S[col][id];continue}
@@ -320,14 +384,14 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName}:null;uid=u?u.uid:null;
-    S.sessions={};S.weeks={};S.settings={s:142.5,b:120,d:205};
+    S.sessions={};S.weeks={};S.programs={};S.settings={s:142.5,b:120,d:205};
     if(u){setSync('Syncing…');subscribe()}else{unsubs.forEach(x=>x());unsubs=[];setSync('Signed out')}
     S.authReady=true;render();
   });
 }
 async function signIn(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){setSync('Sign-in failed – '+(e.code||'error'));console.warn(e)}}
 async function exportJSON(){
-  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:S.settings,sessions:S.sessions,weeks:S.weeks};
+  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:S.settings,sessions:S.sessions,weeks:S.weeks,programs:S.programs};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.download='hlm-tracker-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
@@ -335,7 +399,7 @@ async function importJSON(file){
   try{const x=JSON.parse(await file.text());if(x.app!=='hlm-tracker')throw new Error('Not an HLM tracker export');
     const b=writeBatch(fs);
     if(x.settings)b.set(doc(fs,'users',uid,'settings','main'),{s:+x.settings.s,b:+x.settings.b,d:+x.settings.d,updatedAt:serverTimestamp()});
-    for(const col of ['sessions','weeks'])for(const [id,v] of Object.entries(x[col]||{}))b.set(doc(fs,'users',uid,col,id),Object.assign(clean(v),{updatedAt:serverTimestamp()}));
+    for(const col of ['sessions','weeks','programs'])for(const [id,v] of Object.entries(x[col]||{}))b.set(doc(fs,'users',uid,col,id),Object.assign(clean(v),{updatedAt:serverTimestamp()}));
     setSync('Importing…');await b.commit();setSync('Imported');
   }catch(e){setSync('Import failed – '+e.message);console.warn(e)}
 }
@@ -443,11 +507,19 @@ function recoveryAlert(){const M=['sleep','appetite','motivation'];const drops=[
   for(let w=3;w<=B.weeks;w++){if(drops[w]>=2&&drops[w-1]>=2)return w}return null}
 
 // ---------- Render ----------
+function renderBlockHeader(list){
+  const h1=document.querySelector('h1');h1.firstChild.nodeValue=B.name;
+  $('sub').textContent=`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`;
+  let pk=$('bpick');
+  if(list.length<2){if(pk)pk.remove();return}
+  if(!pk){pk=document.createElement('select');pk.id='bpick';pk.setAttribute('aria-label','Block');pk.style.width='auto';h1.after(pk)}
+  pk.innerHTML=list.map(b=>`<option value="${esc(b.id)}"${b.id===B.id?' selected':''}>${esc(b.name)} · ${dstr(b.start)}</option>`).join('')}
 function render(){
   const v=S.view;
   const gated=!CONFIGURED||!S.user;
   document.querySelector('.tabs').hidden=gated;
   if(gated){$('weeks').hidden=true;$('days').hidden=true;$('app').innerHTML=renderGate();return}
+  const {list}=allBlocks();applyBlock(pickBlock(list));renderBlockHeader(list);
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
   let h='';for(let w=1;w<=B.weeks;w++){const k=B.wk(w);h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
@@ -469,7 +541,7 @@ function render(){
 function renderDay(w,d){
   const k=B.wk(w),day=dayOf(w,d),s=getSess(w,d)||{sets:{},warm:{},speed:{},trap:{},notes:'',done:false};
   const dt=dateOf(w,d);
-  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">Week ${w} · ${DAYN[d]} ${dstr(dt)}<span class="chip">Phase ${k.n} ${k.label}</span></div><h2>${esc(day.title)}</h2>${day.type==='train'?`<p class="rule">${B.rule(w)}</p>`:''}</div>`;
+  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">Week ${w} · ${DAYN[d]} ${dstr(dt)}<span class="chip">${esc(phaseLabel(k))}</span></div><h2>${esc(day.title)}</h2>${day.type==='train'?`<p class="rule">${B.rule(w)}</p>`:''}</div>`;
   if(day.type!=='train'){
     h+=`<div class="card restcard"><p>${esc(day.text)}</p>${day.type==='recovery'?`<button class="btn ${s.done?'ok':''}" id="rest-done" data-act="restdone">${s.done?'✓ Recovery done':'Mark recovery done'}</button>`:''}
     <label class="f" for="notes-${w}-${d}" style="width:100%">Notes<textarea id="notes-${w}-${d}" data-f="notes" placeholder="Steps, how you feel, left trap…">${esc(s.notes)}</textarea></label></div>`;
@@ -510,7 +582,7 @@ function renderDay(w,d){
 
 function renderWeekLog(w){
   const k=B.wk(w),wl=getWeek(w)||{};
-  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">${weekRange(w)}<span class="chip">Phase ${k.n} ${k.label}</span></div><h2>Week ${w} log</h2><p class="rule">Main lifts fill in from the heaviest ticked set of each session.</p></div>`;
+  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">${weekRange(w)}<span class="chip">${esc(phaseLabel(k))}</span></div><h2>Week ${w} log</h2><p class="rule">Main lifts fill in from the heaviest ticked set of each session.</p></div>`;
   h+=renderProgress(w);
   h+=`<div class="card tbl"><table><thead><tr><th>Lift</th><th class="num">Target</th><th class="num">Done</th><th>Bar speed</th><th>Left trap</th></tr></thead><tbody>`;
   for(const lift of ['bench','dead','squat']){const b=bestSet(w,lift);const lt=liftTarget(w,lift);if(!lt)continue;const t=lt.kg;
@@ -521,31 +593,35 @@ function renderWeekLog(w){
     <p class="note" style="margin-top:8px">1 = poor, 5 = great. If two or more markers drop for two consecutive weeks, pull the next deload forward.</p>
     <label class="f" for="wn-${w}" style="margin-top:10px">Week notes<textarea id="wn-${w}" data-wf="note" placeholder="Recovery, life stress, anything worth remembering">${esc(wl.note)}</textarea></label></div>`;
   const al=recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Per the program: pull the next deload forward.</div>`;
-  if(w===1)h+=renderTMProtocol();
+  if(w===1&&B===HLM)h+=renderTMProtocol();
   return h;
 }
 function renderTMProtocol(){return `<div class="card"><h3>TM correction after Week 1</h3><ol class="ol"><li>RPE 6 or below, bar fast<span>Raise Squat/Deadlift 1RM by 10 kg and Bench by 5 kg in Block → 1RM inputs.</span></li><li>RPE 7–8, hard but clean<span>Numbers are correct. Change nothing.</span></li><li>RPE 9, slow grind<span>Drop the relevant 1RM by 5 kg and repeat the week.</span></li></ol></div>`}
 
 function renderBlock(){
   const o=orm();
-  let h=`<div class="head"><div class="eyebrow">Block started Mon 5 Oct 2026 · Max estimate week 14–20 Dec</div><h2>11-week overview</h2></div>`;
+  const isHLM=B===HLM;const {bad}=allBlocks();
+  let h=isHLM?`<div class="head"><div class="eyebrow">Block started Mon 5 Oct 2026 · Max estimate week 14–20 Dec</div><h2>11-week overview</h2></div>`
+    :`<div class="head"><div class="eyebrow">${esc(B.name)} · starts Mon ${dstr(B.start)} ${B.start.getFullYear()}</div><h2>${B.weeks}-week overview</h2></div>`;
+  for(const x of bad)h+=`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
+  const pnotes=!isHLM&&S.programs[B.id]&&S.programs[B.id].notes;if(pnotes)h+=`<div class="card"><h3>Program notes</h3><p style="margin:0;white-space:pre-wrap">${esc(pnotes)}</p></div>`;
   const al=recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Pull the next deload forward.</div>`;
   h+=`<div class="card tbl"><table><thead><tr><th>Wk</th><th>Dates</th><th>Phase</th><th>Scheme</th><th class="num">Squat</th><th class="num">Bench</th><th class="num">Dead</th><th>Done</th></tr></thead><tbody>`;
   for(let w=1;w<=B.weeks;w++){const k=B.wk(w),p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
     const cell=l=>{const lt=liftTarget(w,l);const t=lt&&lt.kg;const b=bestSet(w,l);return `${t?fmt(t):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
-    h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${k.n} ${k.label}</span></td><td>${B.scheme(w)}</td><td class="num">${cell('squat')}</td><td class="num">${cell('bench')}</td><td class="num">${cell('dead')}</td><td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
+    h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${esc(k.n!=null?k.n+' '+k.label:k.label)}</span></td><td>${B.scheme(w)}</td><td class="num">${cell('squat')}</td><td class="num">${cell('bench')}</td><td class="num">${cell('dead')}</td><td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
   h+=`</tbody></table></div><p class="note">Top-set targets, with your heaviest ticked set underneath.</p>`;
-  h+=`<div class="card"><h3>1RM inputs</h3><p class="note" style="margin-bottom:10px">Every load in the block is calculated from these (TM = 90%). Rounded to 2.5 kg. None are tested maxes.</p><div class="grid2">
+  h+=`<div class="card"><h3>1RM inputs</h3><p class="note" style="margin-bottom:10px">${isHLM?'Every load in the block is calculated from these (TM = 90%). Rounded to 2.5 kg. None are tested maxes.':'Percentage loads in this program are calculated from these. Rounded to 2.5 kg.'}</p><div class="grid2">
     ${['s','b','d'].map(l=>`<label class="f" for="orm-${l}">${{s:'Squat',b:'Bench Press',d:'Deadlift'}[l]} 1RM (kg)<input type="text" inputmode="decimal" id="orm-${l}" data-orm="${l}" value="${fmt(o[l])}"></label>`).join('')}
-    </div><p class="note" style="margin-top:8px">TM: Squat ${fmt(o.s*TMF)} · Bench ${fmt(o.b*TMF)} · Deadlift ${fmt(o.d*TMF)}</p></div>`;
+    </div>${isHLM?`<p class="note" style="margin-top:8px">TM: Squat ${fmt(o.s*TMF)} · Bench ${fmt(o.b*TMF)} · Deadlift ${fmt(o.d*TMF)}</p>`:''}</div>`;
   // max estimate
-  h+=`<div class="card"><h3>Week 11 max estimate</h3><table><thead><tr><th>Lift</th><th class="num">Heaviest single</th><th class="num">Est. 1RM</th><th class="num">Change</th></tr></thead><tbody>`;
+  if(isHLM){h+=`<div class="card"><h3>Week 11 max estimate</h3><table><thead><tr><th>Lift</th><th class="num">Heaviest single</th><th class="num">Est. 1RM</th><th class="num">Change</th></tr></thead><tbody>`;
   for(const lift of ['squat','bench','dead']){const b=bestSet(11,lift);const est=b&&b.rpe!==''?e1rm(b.w,b.rpe):null;const ch=est!=null?est-o[lift[0]]:null;
     h+=`<tr><td>${LIFTNAME[lift]}</td><td class="num">${fmtSet(b)}</td><td class="num">${est?fmt(est):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
   h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: 7 = 89.2%, 7.5 = 90.7%, 8 = 92.2%, 8.5 = 93.9%, 9 = 95.5%, 9.5 = 97.8%, 10 = 100%. Copy each estimate into the 1RM inputs for the next block.</p></div>`;
-  h+=renderTMProtocol();
+  h+=renderTMProtocol()}
   h+=`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
-  h+=`<div class="card"><h3>Structural warnings</h3><ul class="ol">
+  if(isHLM)h+=`<div class="card"><h3>Structural warnings</h3><ul class="ol">
    <li>Week 10 deload added on reset (4 Oct). Weeks 5–9 are still five consecutive loading weeks of rising intensity.</li>
    <li>If two or more recovery markers (sleep, mood, motivation) drop for two consecutive weeks, pull the next deload forward.</li>
    <li>No peak in this block. Week 11 singles are capped at RPE 9, so the estimate reads a few percent below a peaked max.</li>
@@ -582,6 +658,9 @@ function showSetDone(w,d,row,done){
   row.classList.toggle('done',done);const chk=row.querySelector('.chk');if(chk)chk.setAttribute('aria-pressed',String(done));
   const c=$('sets-count');if(c){const p=dayProgress(w,d);c.textContent=`${p.done}/${p.total} sets ticked`}
   pendingRender=true}
+document.querySelector('header').addEventListener('change',e=>{
+  // The pick lasts for this visit only: each load opens the block that is running by date.
+  if(e.target.id==='bpick'){S.view.block=e.target.value;render();window.scrollTo(0,0)}});
 document.querySelector('header').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.tab){S.view.tab=t.dataset.tab;persistView();render();window.scrollTo(0,0)}
