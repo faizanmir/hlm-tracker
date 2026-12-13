@@ -40,7 +40,9 @@ Decisions already made by the user — do not reopen them:
   ```
   users/{uid}/settings/main     { s, b, d, updatedAt }                  // 1RM inputs: squat, bench, deadlift
   users/{uid}/sessions/w4-mon   { sets: { "<exerciseId>": { "<setIndex>": {w, r, rpe, done} } },
-                                  warm: {"0":true,...}, speed: {...}, trap: {...}, notes, done, updatedAt }
+                                  warm: {"0":true,...}, extra: {"<exerciseId>": {"<fieldId>": value}}, notes, done, updatedAt }
+                                // set entries may also hold time and dist (cardio). Older docs keep bar speed and trap notes
+                                // at speed: {exerciseId} and trap: {exerciseId}; the app still reads them (extraVal).
   users/{uid}/weeks/w4          { bw, sleep, appetite, motivation, note, updatedAt }
   ```
   Session IDs: `w{1..11}-{mon|tue|wed|thu|fri|sat|sun}`. At most 77 session docs plus 11 week docs plus 1 settings doc.

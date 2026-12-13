@@ -1,7 +1,7 @@
 // The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateProgram, validatePlanV2, resolveLoad, upgradeV1, CLASSIC_CHECKIN} from '../program.js';
+import {validateProgram, validatePlanV2, resolveLoad, upgradeV1, estimateMax, CLASSIC_CHECKIN, CLASSIC_RPE} from '../program.js';
 
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
@@ -86,4 +86,22 @@ test('upgradeV1 keeps every load identical and adds the classic check-in and bar
 
 test('version 1 programs are still validated as before', () => {
   assert.match(validateProgram('x', {name: 'X', start: '2026-12-21', weeks: 1, days: {'w1-mon': {type: 'train', items: [{id: 'a', name: 'A', sets: [{load: {pct: 0.5, of: 'curl'}, reps: 5}]}]}}}).join(), /percent load needs pct/);
+});
+
+test('upgradeV1 turns heavy singles on a main lift into a max estimate with the classic RPE chart', () => {
+  const v1 = {name: 'T', start: '2026-12-21', weeks: 1, days: {'w1-mon': {type: 'train', items: [
+    {id: 'bench-single', name: 'Bench singles', lift: 'bench', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'bench'}, reps: 1}]}]}}};
+  const v2 = upgradeV1(v1, {s: 140, b: 120, d: 200});
+  assert.deepEqual(validateProgram('t', v2), []);
+  assert.equal(v2.days['w1-mon'].items[0].estimate, 'bench');
+  assert.deepEqual(v2.rpeTable, CLASSIC_RPE);
+  assert.equal(upgradeV1({...v1, days: {'w1-mon': {type: 'rest'}}}, {s: 1, b: 1, d: 1}).rpeTable, undefined);
+});
+
+test('estimateMax uses the highest table RPE at or below the logged RPE and rounds to the plan step', () => {
+  const p = {rounding: 2.5, rpeTable: [[9, 0.955], [8, 0.922], [10, 1]]};
+  assert.equal(estimateMax(110, 9, p), Math.round(110 / 0.955 / 2.5) * 2.5);
+  assert.equal(estimateMax(110, 8.7, p), Math.round(110 / 0.922 / 2.5) * 2.5);
+  assert.equal(estimateMax(110, 10, p), 110);
+  assert.equal(estimateMax(110, 6, p), null, 'below the table');
 });
