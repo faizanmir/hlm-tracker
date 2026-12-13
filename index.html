@@ -78,7 +78,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:28px;line-height:1.05;
 .sn{font:700 15px var(--f-display);color:var(--muted);text-align:center}
 .tg{font-size:13px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tg strong{color:var(--ink);font-weight:600}
-input[type=text],textarea,select{width:100%;min-width:0;font:500 16px var(--f-body);color:var(--ink);background:var(--sunk);border:1px solid transparent;border-radius:7px;padding:7px 8px}
+input[type=text],input[type=date],textarea,select{width:100%;min-width:0;font:500 16px var(--f-body);color:var(--ink);background:var(--sunk);border:1px solid transparent;border-radius:7px;padding:7px 8px}
 input[type=text]::placeholder{color:var(--muted);opacity:.42}
 input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 textarea{min-height:64px;resize:vertical;font-size:15px}
@@ -91,6 +91,7 @@ textarea{min-height:64px;resize:vertical;font-size:15px}
 .prev b{font-weight:600}.prev .up{color:var(--done)}
 .extra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px}
 .btn{border:0;border-radius:8px;padding:11px 14px;font:600 15px var(--f-body);cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:var(--sunk);color:var(--ink)}
 .btn.ok{background:var(--done);color:var(--surface)}
 .restcard{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
@@ -120,6 +121,8 @@ tr.cur td{background:var(--sunk)}
 .cmp td.curw,.cmp th.curw{background:var(--sunk)}
 .cmp th button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:right}
 .cmp td small{display:block;font-size:11px;color:var(--muted)}.cmp td small.up{color:var(--done)}
+.upl dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0;font-size:14px}.upl dt{color:var(--muted)}.upl dd{margin:0}
+.ok-msg{background:var(--done-bg);color:var(--done);border-radius:var(--r);padding:12px 14px;font-size:14px;font-weight:500}
 .alert{background:var(--warn-bg);color:var(--warn);border-radius:var(--r);padding:12px 14px;font-size:14px;font-weight:500}
 .ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
 .ol li span{display:block;font-size:12.5px;color:var(--muted)}
@@ -308,6 +311,88 @@ function pickBlock(list){
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
   if(TODAY.w>=1&&TODAY.w<=b.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else{S.view.week=TODAY.w>b.weeks?b.weeks:1;S.view.day=0}}
+// ---------- CSV program import ----------
+// RFC 4180: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF, optional BOM.
+function parseCSV(text){
+  const rows=[];let row=[],f='',q=false;text=text.replace(/^\uFEFF/,'');
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c;continue}
+    if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()!==''))}
+const CSV_DAYS={mon:'mon',monday:'mon',tue:'tue',tues:'tue',tuesday:'tue',wed:'wed',wednesday:'wed',thu:'thu',thur:'thu',thurs:'thu',thursday:'thu',fri:'fri',friday:'fri',sat:'sat',saturday:'sat',sun:'sun',sunday:'sun'};
+const CSV_LIFTS={squat:'squat',bench:'bench','bench press':'bench',dead:'dead',deadlift:'dead'};
+const CSV_PHASES={vol:'vol',volume:'vol',int:'int',intensity:'int',del:'del',deload:'del',test:'test'};
+const slug=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+// "90" → 90 kg · "75%bench" / "75 % deadlift" → percent of that 1RM · anything else → text target.
+function parseLoad(v){const t=v.trim();
+  if(/^\d+(\.\d+)?$/.test(t))return +t;
+  const m=/^(\d+(?:\.\d+)?)\s*%\s*(?:of\s+)?([a-z ]+)$/i.exec(t);
+  if(m){const of=CSV_LIFTS[m[2].trim().toLowerCase()];return of?{pct:+(+m[1]/100).toFixed(4),of}:t}
+  return t}
+const parseReps=v=>/^\d+$/.test(v.trim())?+v.trim():v.trim();
+// Builds a program from CSV text. Errors name the CSV line so the lifter can find it in the spreadsheet.
+function csvToProgram(text,name,start){
+  const rows=parseCSV(text),errors=[];
+  if(rows.length<2)return {errors:['The file has no data rows.']};
+  const head=rows[0].map(h=>h.trim().toLowerCase().replace(/\s+/g,'_'));
+  const need=['week','day','exercise','sets','reps','load'];
+  const missing=need.filter(c=>!head.includes(c));
+  if(missing.length)return {errors:[`Missing column${missing.length>1?'s':''}: ${missing.join(', ')}. The first row must hold column names.`]};
+  const days={},weekMeta={};let weeks=0;
+  rows.slice(1).forEach((r,i)=>{const line=i+2,at=`Line ${line}`;const g=c=>{const j=head.indexOf(c);return j<0?'':(r[j]||'').trim()};
+    const w=g('week');if(!/^\d+$/.test(w)||+w<1||+w>52){errors.push(`${at}: week must be a whole number from 1 to 52`);return}
+    const day=CSV_DAYS[g('day').toLowerCase()];if(!day){errors.push(`${at}: day "${g('day')}" is not a weekday`);return}
+    weeks=Math.max(weeks,+w);const key=`w${+w}-${day}`;
+    const wm=weekMeta[+w]=weekMeta[+w]||{};
+    if(g('week_label')&&!wm.label)wm.label=g('week_label');
+    if(g('phase')&&!wm.ph){const ph=CSV_PHASES[g('phase').toLowerCase()];if(ph){wm.ph=ph;if(ph==='del')wm.deload=true}else errors.push(`${at}: phase must be volume, intensity, deload or test`)}
+    if(g('week_rule')&&!wm.rule)wm.rule=g('week_rule');
+    const type=(g('type')||'train').toLowerCase();
+    if(!['train','recovery','rest'].includes(type)){errors.push(`${at}: type must be train, recovery or rest`);return}
+    if(type!=='train'){if(days[key]&&days[key].type==='train'){errors.push(`${at}: ${key} already has exercises`);return}
+      days[key]={type};if(g('note'))days[key].text=g('note');if(g('day_title'))days[key].title=g('day_title');return}
+    const dd=days[key]=days[key]||{type:'train',items:[]};
+    if(dd.type!=='train'){errors.push(`${at}: ${key} is already a ${dd.type} day`);return}
+    if(g('day_title')&&!dd.title)dd.title=g('day_title');
+    const ex=g('exercise');if(!ex){errors.push(`${at}: exercise is empty`);return}
+    const id=slug(g('id')||ex);if(!id){errors.push(`${at}: can't make an id from "${ex}"`);return}
+    const n=g('sets');if(!/^\d+$/.test(n)||+n<1||+n>20){errors.push(`${at}: sets must be a whole number from 1 to 20`);return}
+    const reps=g('reps');if(!reps){errors.push(`${at}: reps is empty`);return}
+    const load=g('load');if(!load){errors.push(`${at}: load is empty`);return}
+    const ld=parseLoad(load);if(typeof ld==='string'&&/%/.test(ld)){errors.push(`${at}: load "${load}" needs a lift after the %, e.g. 75%bench`);return}
+    let lift=null;if(g('lift')){lift=CSV_LIFTS[g('lift').toLowerCase()];if(!lift){errors.push(`${at}: lift must be squat, bench or deadlift`);return}}
+    let it=dd.items.find(x=>x.id===id);
+    if(!it){it={id,name:ex,sets:[]};if(lift){it.lift=lift;it.main=true}if(g('rpe'))it.rpe=g('rpe');if(g('note'))it.note=g('note');dd.items.push(it)}
+    else if(it.name!==ex){errors.push(`${at}: id "${id}" is already used by "${it.name}" on ${key}`);return}
+    for(let k=0;k<+n;k++){const st={load:ld,reps:parseReps(reps)};if(g('rpe'))st.rpe=g('rpe');it.sets.push(st)}
+    if(it.sets.length>20)errors.push(`${at}: ${ex} on ${key} has more than 20 sets`)});
+  const program={name:(name||'').trim(),start,weeks,days};
+  if(Object.keys(weekMeta).some(k=>Object.keys(weekMeta[k]).length))program.weekMeta=weekMeta;
+  return {program,errors}}
+// Program id from name and start date, e.g. "next-block-20261221". Re-uploading the same name and start replaces it.
+const programId=(name,start)=>(slug(name).slice(0,28)||'program')+'-'+String(start).replace(/-/g,'');
+// Problems that depend on the other blocks: dates must not overlap any block except the one being replaced.
+function overlapErrors(id,p,list){const st=parseDate(p.start);if(!st||!p.weeks)return [];
+  const end=new Date(st);end.setDate(end.getDate()+p.weeks*7);
+  return list.filter(b=>b.id!==id).filter(b=>{const be=new Date(b.start);be.setDate(be.getDate()+b.weeks*7);return st<be&&b.start<end})
+    .map(b=>`Dates overlap "${b.name}" (${dstr(b.start)} – ${dstr(new Date(b.start.getTime()+(b.weeks*7-1)*864e5))}). Pick a later start.`)}
+function nextFreeMonday(list){let t=new Date();t.setHours(0,0,0,0);
+  for(const b of list){const e=new Date(b.start);e.setDate(e.getDate()+b.weeks*7);if(e>t)t=e}
+  while(t.getDay()!==1)t.setDate(t.getDate()+1);return t}
+const isoDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,rpe,note,week_label,phase,week_rule
+1,Mon,train,Upper,Bench Press,bench,1,5,77.5%bench,7-8,2ct pause,Base,volume,Stay under RPE 8.
+1,Mon,train,Upper,Bench Press backoff,,2,5,65%bench,7,,,,
+1,Mon,train,Upper,T-bar rows,,4,10,RPE 8,8,Straps,,,
+1,Tue,train,Lower,Deadlift,dead,1,4,75%deadlift,7-8,Double overhand + straps,,,
+1,Tue,train,Lower,Leg curls,,3,12,Moderate,7,,,,
+1,Wed,recovery,Active recovery,,,,,,,20-30 min LISS + stretch,,,
+1,Sat,train,Lower,Low Bar Squat,squat,1,4,75%squat,7-8,,,,
+1,Sat,train,Lower,Leg press,,3,12,100,7,,,,
+`;
 const phaseLabel=k=>(k.n!=null?'Phase '+k.n+' ':'')+k.label;
 // Day index and heaviest numeric target of the main sets for a lift in week w. kg is null for singles (test) days.
 function liftTarget(w,lift){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.type!=='train')continue;
@@ -620,6 +705,7 @@ function renderBlock(){
     h+=`<tr><td>${LIFTNAME[lift]}</td><td class="num">${fmtSet(b)}</td><td class="num">${est?fmt(est):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
   h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: 7 = 89.2%, 7.5 = 90.7%, 8 = 92.2%, 8.5 = 93.9%, 9 = 95.5%, 9.5 = 97.8%, 10 = 100%. Copy each estimate into the 1RM inputs for the next block.</p></div>`;
   h+=renderTMProtocol()}
+  h+=renderUpload();
   h+=`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
   if(isHLM)h+=`<div class="card"><h3>Structural warnings</h3><ul class="ol">
    <li>Week 10 deload added on reset (4 Oct). Weeks 5–9 are still five consecutive loading weeks of rising intensity.</li>
@@ -629,6 +715,34 @@ function renderBlock(){
    <li>Bench drops from three weekly exposures to two.</li></ul></div>`;
   return h;
 }
+// Parse and check an upload in progress. Nothing is written until the lifter presses Save.
+function uploadResult(u,list){
+  const r=csvToProgram(u.text,u.name,u.start);if(r.errors.length)return {errors:r.errors};
+  const id=programId(u.name,u.start);
+  return {id,program:r.program,errors:validateProgram(id,r.program).concat(overlapErrors(id,r.program,list)),replaces:!!S.programs[id]}}
+function renderUpload(){
+  const u=S.upload;
+  let h=`<div class="card upl"><h3>Load next program</h3><p class="note" style="margin-bottom:10px">Upload a CSV with one row per exercise per day. Required columns: week, day, exercise, sets, reps, load. Load is kg (100), a percent of a 1RM (75%bench) or text (RPE 8). Optional: type (train, recovery, rest), day_title, lift, rpe, note, week_label, phase, week_rule. The template shows each one.</p>
+    <div class="flex"><label class="btn ghost" for="csv-file" style="display:inline-block">Choose CSV</label><input type="file" id="csv-file" accept=".csv,text/csv" hidden><button class="btn ghost" id="csv-template">Download template</button></div>`;
+  if(S.uploadMsg)h+=`<div class="${S.uploadMsg.ok?'ok-msg':'alert'}" style="margin-top:12px">${esc(S.uploadMsg.text)}</div>`;
+  if(u){const r=uploadResult(u,allBlocks().list);
+    h+=`<p class="small" style="margin:12px 0 6px">File: <strong>${esc(u.fileName)}</strong></p>
+    <div class="grid2"><label class="f" for="up-name">Program name<input type="text" id="up-name" data-up="name" value="${esc(u.name)}"></label><label class="f" for="up-start">Start date (a Monday)<input type="date" id="up-start" data-up="start" value="${esc(u.start)}"></label></div>`;
+    if(r.errors.length)h+=`<div class="alert" style="margin-top:12px">Fix these and choose the file again:<ul class="ol" style="margin-top:6px">${r.errors.slice(0,12).map(m=>`<li>${esc(m)}</li>`).join('')}${r.errors.length>12?`<li>…and ${r.errors.length-12} more</li>`:''}</ul></div>`;
+    else{const p=r.program,dk=Object.values(p.days),st=parseDate(p.start),end=new Date(st);end.setDate(end.getDate()+p.weeks*7-1);
+      h+=`<dl><dt>Dates</dt><dd>${dstr(st)} ${st.getFullYear()} – ${dstr(end)} ${end.getFullYear()} · ${p.weeks} week${p.weeks>1?'s':''}</dd>
+        <dt>Training days</dt><dd>${dk.filter(d=>d.type==='train').length}</dd><dt>Exercises</dt><dd>${dk.reduce((n,d)=>n+(d.items||[]).length,0)} across all days, ${dk.reduce((n,d)=>n+(d.items||[]).reduce((m,i)=>m+i.sets.length,0),0)} sets</dd></dl>
+        ${r.replaces?`<p class="alert" style="margin:0 0 10px">A program with this name and start date exists. Saving replaces it. Logs are kept and stay matched by exercise.</p>`:''}`}
+    h+=`<div class="flex" style="margin-top:10px"><button class="btn" id="up-save"${r.errors.length?' disabled':''}>Save program</button><button class="btn ghost" id="up-cancel">Cancel</button></div>`}
+  return h+'</div>'}
+async function saveUpload(){
+  const r=uploadResult(S.upload,allBlocks().list);if(r.errors.length)return;
+  try{setSync('Saving…');await setDoc(doc(fs,'users',uid,'programs',r.id),Object.assign({},r.program,{updatedAt:serverTimestamp()}));
+    S.programs[r.id]=r.program;S.upload=null;
+    S.uploadMsg={ok:true,text:`Saved "${r.program.name}". It opens by itself from ${dstr(parseDate(r.program.start))}. To see it now, pick it in the header.`};setSync('Saved')}
+  catch(e){S.uploadMsg={ok:false,text:'Not saved – '+(e.code||e.message)};setSync('Not saved');console.warn(e)}
+  render()}
+function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function renderGate(){
   if(!CONFIGURED)return `<div class="head"><h2>Finish setup</h2></div><div class="card"><p style="margin:0">Paste your Firebase web config into <code>config.js</code>, then reload. The README has the steps.</p></div>`;
   if(!S.authReady)return `<div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
@@ -673,6 +787,9 @@ app.addEventListener('click',e=>{
   if(t.id==='signin'){signIn();return}
   if(t.id==='signout'){signOut(auth);return}
   if(t.id==='export'){exportJSON();return}
+  if(t.id==='csv-template'){downloadText('program-template.csv',CSV_TEMPLATE,'text/csv');return}
+  if(t.id==='up-save'){saveUpload();return}
+  if(t.id==='up-cancel'){S.upload=null;S.uploadMsg=null;render();return}
   if(t.dataset.goto){S.view.week=+t.dataset.goto;S.view.tab='train';S.view.day=TODAY.w===S.view.week?TODAY.d:0;persistView();render();window.scrollTo(0,0);return}
   if(t.dataset.rate){const wl=getWeek(w,true);const n=+t.dataset.n;patchWeek(w,{[t.dataset.rate]:wl[t.dataset.rate]===n?null:n});render();return}
   if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
@@ -697,6 +814,9 @@ app.addEventListener('input',e=>{
 app.addEventListener('change',e=>{const el=e.target;const {week:w,day:d}=S.view;
   if(el.dataset.speed){patchSess(w,d,{speed:{[el.dataset.speed]:el.value}})}
   if(el.id==='import-file'&&el.files[0]){importJSON(el.files[0]);el.value=''}
+  if(el.id==='csv-file'&&el.files[0]){const f=el.files[0];el.value='';
+    f.text().then(text=>{S.upload={fileName:f.name,text,name:f.name.replace(/\.csv$/i,'').replace(/[_-]+/g,' '),start:isoDate(nextFreeMonday(allBlocks().list))};S.uploadMsg=null;render()})}
+  if(el.dataset.up&&S.upload){S.upload[el.dataset.up]=el.value;render()}
   if(el.dataset.orm)requestRender();
   if(el.dataset.wf==='bw')requestRender();
 });
