@@ -1,0 +1,89 @@
+// The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateProgram, validatePlanV2, resolveLoad, upgradeV1, CLASSIC_CHECKIN} from '../program.js';
+
+const plan = () => ({
+  version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
+  refs: {squat_tm: {name: 'Squat TM', value: 130}, row_max: {name: 'Row max', value: null}},
+  rpeTable: [[8, 0.922], [9, 0.955]],
+  sections: [{title: 'Rules', items: ['No grinders.']}],
+  checkin: [{id: 'bw', label: 'Bodyweight', type: 'number', unit: 'kg'}, {id: 'energy', label: 'Energy', type: 'scale', min: 1, max: 5}],
+  days: {
+    'w1-mon': {type: 'train', items: [
+      {id: 'squat', name: 'Squat', track: 'Squat', estimate: 'squat_tm', extra: [{id: 'speed', label: 'Bar speed', type: 'choice', options: ['Fast', 'Slow']}],
+        sets: [{load: {pct: 0.75, of: 'squat_tm'}, reps: 5}, {load: {pct: 0.75, of: 'squat_tm', plus: 5}, reps: 3, opt: true}]},
+      {id: 'dips', name: 'Dips', sets: [{load: 'Bodyweight', reps: '8-10'}]},
+    ]},
+    'w1-wed': {type: 'train', items: [{id: 'run', name: 'Easy run', fields: ['time', 'distance', 'rpe'], sets: [{time: 1800, distance: 5, rpe: 6}]}]},
+    'w1-sun': {type: 'rest', text: 'Walk.'},
+  },
+});
+
+test('a complete version 2 plan with strength and cardio work is valid', () => {
+  assert.deepEqual(validateProgram('base', plan()), []);
+});
+
+test('every problem is reported, with where it is', () => {
+  const p = plan();
+  p.units = 'stone'; p.rounding = 0; p.start = '2027-01-05';
+  p.refs.bad = {name: 'Bad', value: -3};
+  p.checkin.push({id: 'bw', label: 'Again', type: 'number'});
+  p.days['w1-mon'].items[0].sets[0].load = {pct: 0.7, of: 'bench_tm'};
+  p.days['w1-wed'].items[0].sets[0].load = 100;
+  p.days['w3-mon'] = {type: 'rest'};
+  const e = validatePlanV2('base', p).join('\n');
+  for (const want of ['units must be kg or lb', 'rounding must be', 'start must be a Monday', 'refs.bad: value', 'duplicate id bw',
+    'load refers to "bench_tm"', "load is not in this exercise's fields", 'w3-mon: week is outside'])
+    assert.ok(e.includes(want), `missing "${want}" in:\n${e}`);
+});
+
+test('estimate needs a known ref and an rpeTable', () => {
+  const p = plan(); delete p.rpeTable;
+  assert.match(validatePlanV2('base', p).join(), /estimate needs an rpeTable/);
+  const q = plan(); q.days['w1-mon'].items[0].estimate = 'nope';
+  assert.match(validatePlanV2('base', q).join(), /estimate refers to "nope"/);
+});
+
+test('a choice extra field needs options', () => {
+  const p = plan(); p.days['w1-mon'].items[0].extra = [{id: 'speed', label: 'Bar speed', type: 'choice'}];
+  assert.match(validatePlanV2('base', p).join(), /options for a choice/);
+});
+
+test('resolveLoad: numbers and text pass through, percent loads round to the plan step and add plus', () => {
+  const p = plan();
+  assert.equal(resolveLoad(100, p), 100);
+  assert.equal(resolveLoad('RPE 8', p), 'RPE 8');
+  assert.equal(resolveLoad({pct: 0.75, of: 'squat_tm'}, p), 97.5);
+  assert.equal(resolveLoad({pct: 0.75, of: 'squat_tm', plus: 5}, p), 102.5);
+  assert.equal(resolveLoad({pct: 0.8, of: 'row_max'}, p), null, 'unknown ref value');
+  assert.equal(resolveLoad({pct: 0.73, of: 'squat_tm'}, {...p, rounding: 5, units: 'lb'}), 95);
+});
+
+test('upgradeV1 keeps every load identical and adds the classic check-in and bar-speed fields', () => {
+  const v1 = {name: 'Next', start: '2026-12-21', weeks: 1, notes: 'Base build.', warmup: ['Bike 5 min'],
+    weekMeta: {1: {label: 'Base', ph: 'vol'}},
+    days: {'w1-mon': {type: 'train', title: 'Upper', items: [
+      {id: 'bench', name: 'Bench Press', lift: 'bench', main: true, rpe: '7', sets: [{load: {pct: 0.775, of: 'bench'}, reps: 5}, {load: {pct: 0.95, of: 'bench', plus: 2.5}, reps: 1, opt: true}]},
+      {id: 'row', name: 'Row', sets: [{load: 'RPE 8', reps: 10}, {load: 60, reps: 10}]}]},
+    'w1-wed': {type: 'recovery', text: 'LISS'}}};
+  const orm = {s: 142.5, b: 120, d: 205};
+  const v2 = upgradeV1(v1, orm);
+  assert.deepEqual(validateProgram('next', v2), []);
+  const mr = x => Math.round(x / 2.5) * 2.5;
+  const sets = v2.days['w1-mon'].items[0].sets;
+  assert.equal(resolveLoad(sets[0].load, v2), mr(120 * 0.775));
+  assert.equal(resolveLoad(sets[1].load, v2), mr(120 * 0.95) + 2.5);
+  assert.equal(sets[1].opt, true);
+  assert.equal(resolveLoad(v2.days['w1-mon'].items[1].sets[0].load, v2), 'RPE 8');
+  assert.equal(v2.days['w1-mon'].items[0].track, 'Bench');
+  assert.equal(v2.days['w1-mon'].items[0].extra[0].id, 'speed');
+  assert.equal(v2.days['w1-mon'].items[1].track, undefined);
+  assert.deepEqual(v2.checkin, CLASSIC_CHECKIN);
+  assert.deepEqual(v2.sections, [{title: 'Notes', items: ['Base build.']}]);
+  assert.equal(v2.days['w1-wed'].text, 'LISS');
+});
+
+test('version 1 programs are still validated as before', () => {
+  assert.match(validateProgram('x', {name: 'X', start: '2026-12-21', weeks: 1, days: {'w1-mon': {type: 'train', items: [{id: 'a', name: 'A', sets: [{load: {pct: 0.5, of: 'curl'}, reps: 5}]}]}}}).join(), /percent load needs pct/);
+});

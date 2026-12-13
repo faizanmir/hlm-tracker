@@ -28,8 +28,9 @@ export function loadError(l){
     if(l.plus!=null&&(typeof l.plus!=='number'||Math.abs(l.plus)>100))return 'plus must be a kg number between -100 and 100';
     return null}
   return 'load is required'}
-// Returns a list of problems; an empty list means the program can be used.
+// Returns a list of problems; an empty list means the program can be used. Version 2 plans are checked by validatePlanV2.
 export function validateProgram(id,p){
+  if(isObj(p)&&p.version===2)return validatePlanV2(id,p);
   const e=[];
   if(!PROGRAM_ID.test(id))e.push('id must be 1–40 lowercase letters, digits or dashes');
   if(!isObj(p))return e.concat('program is not an object');
@@ -133,6 +134,135 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,
 1,Sat,train,Lower,Low Bar Squat,squat,1,4,75%squat,7-8,,,,
 1,Sat,train,Lower,Leg press,,3,12,100,7,,,,
 `;
+
+// ---------- Plan format, version 2 ----------
+// A plan carries all of its own numbers: reference values (maxes), units, rounding, check-in fields and rules.
+// The app and the MCP server only validate, display and log; they hold no training logic of their own.
+//
+// {version:2, name, start:"YYYY-MM-DD" (a Monday), weeks (1-52),
+//  units:"kg"|"lb", rounding (load step, e.g. 2.5), distanceUnit?:"km"|"mi"|"m",
+//  refs?: {"<refId>": {name, value: number | null}}        e.g. {"squat_tm": {name:"Squat training max", value:128}}
+//  rpeTable?: [[rpe, fraction of max], ...]                 used by items with estimate, e.g. [[8,0.922],[9,0.955]]
+//  sections?: [{title, items:[text]}]                       rules, warnings and notes for the whole plan
+//  warmup?: [text],
+//  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
+//  weekMeta?: {"1": {label, ph?:"vol|int|del|test", n?, deload?, test?, rule?, scheme?}},
+//  days: {"w1-mon": {type:"train"|"recovery"|"rest", title?, text?, warmup?:[text],
+//    items?: [{id, name, note?, rpe?, track?: series name for charts (exercises with the same name form one line, e.g. "Bench"),
+//      singles?: true for heavy singles,
+//      estimate?: refId   (estimated max from the heaviest logged set and rpeTable, compared with that ref),
+//      fields?: subset of ["load","reps","time","distance","rpe"]   what is logged per set; default load, reps, rpe,
+//      extra?: [{id, label, type:"text"|"choice", options?:[text]}]   per-exercise notes, e.g. bar speed,
+//      sets: [{load?, reps?, time?, distance?, rpe?, opt?: true if optional}]}]}}}
+// load: a number in units | {pct, of: refId, plus?} | text. A percent load is round(ref × pct ÷ rounding) × rounding + plus.
+// time: seconds or text ("20:00"). distance: a number in distanceUnit, or text. reps: a number or text ("8-10", "30s").
+// Days that are not listed are rest days.
+export const SET_FIELDS=['load','reps','time','distance','rpe'];
+export const DEFAULT_FIELDS=['load','reps','rpe'];
+export const REF_ID=/^[a-z0-9_-]{1,40}$/;
+const UNITS=['kg','lb'],DIST_UNITS=['km','mi','m'],CHECKIN_TYPES=['number','scale','text'],EXTRA_TYPES=['text','choice'];
+const isText=v=>typeof v==='string'&&v.trim()!=='';
+const isTextList=v=>Array.isArray(v)&&v.every(t=>typeof t==='string');
+const posNum=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+export const roundTo=(x,step)=>Math.round(x/step)*step;
+// A set's load as a number or text, or null when it depends on a reference value that is not set yet.
+export function resolveLoad(load,plan){
+  if(!isObj(load))return load;
+  const ref=(plan.refs||{})[load.of];if(!ref||!posNum(ref.value))return null;
+  return roundTo(ref.value*load.pct,plan.rounding)+(load.plus||0)}
+
+function planLoadError(l,refs){
+  if(posNum(l))return l<10000?null:'load is too large';
+  if(isText(l))return null;
+  if(isObj(l)){
+    if(!(l.of in refs))return `load refers to "${l.of}", which is not in refs`;
+    if(!posNum(l.pct)||l.pct>2)return 'pct must be a number above 0 and at most 2';
+    if(l.plus!=null&&(typeof l.plus!=='number'||!Number.isFinite(l.plus)||Math.abs(l.plus)>1000))return 'plus must be a number';
+    return null}
+  return 'load must be a number, text, or {pct, of}'}
+
+export function validatePlanV2(id,p){
+  const e=[];
+  if(!PROGRAM_ID.test(id))e.push('id must be 1–40 lowercase letters, digits or dashes');
+  if(typeof p.name!=='string'||!p.name.trim())e.push('name is required');
+  const st=parseDate(p.start);if(!st)e.push('start must be a date like 2026-12-21');else if(st.getDay()!==1)e.push('start must be a Monday');
+  if(!Number.isInteger(p.weeks)||p.weeks<1||p.weeks>52)e.push('weeks must be a whole number from 1 to 52');
+  if(!UNITS.includes(p.units))e.push('units must be kg or lb');
+  if(!posNum(p.rounding)||p.rounding>100)e.push('rounding must be a number above 0, e.g. 2.5');
+  if(p.distanceUnit!=null&&!DIST_UNITS.includes(p.distanceUnit))e.push('distanceUnit must be km, mi or m');
+  const refs=p.refs==null?{}:p.refs;
+  if(!isObj(refs))e.push('refs must be an object');
+  else for(const [k,r] of Object.entries(refs)){
+    if(!REF_ID.test(k))e.push(`refs: "${k}" must be lowercase letters, digits, _ or -`);
+    if(!isObj(r)||!isText(r.name))e.push(`refs.${k}: name is required`);
+    else if(r.value!==null&&!posNum(r.value))e.push(`refs.${k}: value must be a positive number, or null if not known yet`)}
+  if(p.rpeTable!=null&&(!Array.isArray(p.rpeTable)||!p.rpeTable.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='number'&&posNum(x[1])&&x[1]<=1)))
+    e.push('rpeTable must be a list of [rpe, fraction] pairs, fraction at most 1');
+  if(p.sections!=null&&(!Array.isArray(p.sections)||!p.sections.every(x=>isObj(x)&&isText(x.title)&&isTextList(x.items))))
+    e.push('sections must be a list of {title, items:[text]}');
+  if(p.warmup!=null&&!isTextList(p.warmup))e.push('warmup must be a list of text lines');
+  if(p.checkin!=null){
+    if(!Array.isArray(p.checkin))e.push('checkin must be a list of fields');
+    else{const ids=new Set();p.checkin.forEach((c,i)=>{const at=`checkin field ${i+1}`;
+      if(!isObj(c)){e.push(`${at}: not an object`);return}
+      if(!REF_ID.test(c.id||''))e.push(`${at}: id must be lowercase letters, digits, _ or -`);else if(ids.has(c.id))e.push(`${at}: duplicate id ${c.id}`);else ids.add(c.id);
+      if(!isText(c.label))e.push(`${at}: label is required`);
+      if(!CHECKIN_TYPES.includes(c.type))e.push(`${at}: type must be number, scale or text`);
+      if(c.type==='scale'&&(c.min!=null||c.max!=null)&&!(Number.isInteger(c.min)&&Number.isInteger(c.max)&&c.min<c.max&&c.max-c.min<=10))e.push(`${at}: a scale needs whole-number min < max, at most 10 apart`)})}}
+  if(!isObj(p.days)){e.push('days is required');return e}
+  for(const [k,day] of Object.entries(p.days)){
+    const m=DAYKEY.exec(k);if(!m){e.push(`${k}: day key must look like w1-mon`);continue}
+    if(+m[1]<1||+m[1]>p.weeks)e.push(`${k}: week is outside 1–${p.weeks}`);
+    if(!isObj(day)||!['train','recovery','rest'].includes(day.type)){e.push(`${k}: type must be train, recovery or rest`);continue}
+    if(day.warmup!=null&&!isTextList(day.warmup))e.push(`${k}: warmup must be a list of text lines`);
+    if(day.type!=='train')continue;
+    if(!Array.isArray(day.items)||!day.items.length){e.push(`${k}: a train day needs at least one exercise`);continue}
+    const ids=new Set();
+    day.items.forEach((it,i)=>{const at=`${k} exercise ${i+1}`;
+      if(!isObj(it)){e.push(`${at}: not an object`);return}
+      if(!PROGRAM_ID.test(it.id||''))e.push(`${at}: id must be lowercase letters, digits or dashes`);else if(ids.has(it.id))e.push(`${at}: duplicate id ${it.id}`);else ids.add(it.id);
+      if(!isText(it.name))e.push(`${at}: name is required`);
+      if(it.track!=null&&!isText(it.track))e.push(`${at}: track must be a series name`);
+      const fields=it.fields==null?DEFAULT_FIELDS:it.fields;
+      if(!Array.isArray(fields)||!fields.length||!fields.every(f=>SET_FIELDS.includes(f)))e.push(`${at}: fields must be a list drawn from ${SET_FIELDS.join(', ')}`);
+      if(it.estimate!=null&&(!isObj(refs)||!(it.estimate in refs)))e.push(`${at}: estimate refers to "${it.estimate}", which is not in refs`);
+      if(it.estimate!=null&&!p.rpeTable)e.push(`${at}: estimate needs an rpeTable`);
+      if(it.extra!=null){
+        if(!Array.isArray(it.extra))e.push(`${at}: extra must be a list`);
+        else it.extra.forEach((x,j)=>{if(!isObj(x)||!REF_ID.test(x.id||'')||!isText(x.label)||!EXTRA_TYPES.includes(x.type)||(x.type==='choice'&&!(isTextList(x.options)&&x.options.length)))
+          e.push(`${at} extra ${j+1}: needs id, label, type text or choice, and options for a choice`)})}
+      if(!Array.isArray(it.sets)||!it.sets.length||it.sets.length>50){e.push(`${at}: needs 1–50 sets`);return}
+      it.sets.forEach((x,j)=>{const as=`${at} set ${j+1}`;
+        if(!isObj(x)){e.push(`${as}: not an object`);return}
+        for(const f of Object.keys(x)){if(f==='opt')continue;
+          if(!SET_FIELDS.includes(f)){e.push(`${as}: unknown field ${f}`);continue}
+          if(Array.isArray(fields)&&!fields.includes(f))e.push(`${as}: ${f} is not in this exercise's fields`)}
+        if(x.load!=null){const le=planLoadError(x.load,isObj(refs)?refs:{});if(le)e.push(`${as}: ${le}`)}
+        for(const f of ['reps','time','distance','rpe'])if(x[f]!=null&&!posNum(x[f])&&!isText(x[f])&&!(f==='rpe'&&x[f]===0))e.push(`${as}: ${f} must be a number or text`)})})}
+  return e}
+
+// Weekly check-in and per-exercise notes the app has always shown, used when upgrading a version 1 program.
+export const CLASSIC_CHECKIN=[{id:'bw',label:'Bodyweight',type:'number',unit:'kg'},{id:'sleep',label:'Sleep',type:'scale',min:1,max:5},
+  {id:'appetite',label:'Appetite',type:'scale',min:1,max:5},{id:'motivation',label:'Motivation',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}];
+export const CLASSIC_EXTRA=[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']},{id:'trap',label:'Left trap status / notes',type:'text'}];
+const V1_REFS={squat:'Squat 1RM',bench:'Bench 1RM',dead:'Deadlift 1RM'};
+const V1_SERIES={squat:'Squat',bench:'Bench',dead:'Deadlift'};
+// A version 1 program as a version 2 plan. orm is the app's 1RM settings {s, b, d}, which version 1 loads were relative to.
+// Every load resolves to the same number it did before: refs keep the lift names as ids and rounding stays 2.5 kg.
+export function upgradeV1(p,orm){
+  const refs={};for(const l of LIFTS)refs[l]={name:V1_REFS[l],value:orm[l[0]]};
+  const days={};
+  for(const [k,d] of Object.entries(p.days)){
+    if(d.type!=='train'){days[k]={type:d.type};if(d.title)days[k].title=d.title;if(d.text)days[k].text=d.text;continue}
+    days[k]={type:'train',items:d.items.map(it=>{
+      const x={id:it.id,name:it.name,sets:it.sets.map(st=>{const y={load:st.load,reps:st.reps};if(st.rpe!=null)y.rpe=st.rpe;if(st.opt)y.opt=true;return y})};
+      if(it.rpe)x.rpe=it.rpe;if(it.note)x.note=it.note;if(it.singles)x.singles=true;
+      if(it.main&&it.lift){x.track=V1_SERIES[it.lift];x.extra=CLASSIC_EXTRA}
+      return x})};
+    if(d.title)days[k].title=d.title;if(d.warmup)days[k].warmup=d.warmup}
+  const out={version:2,name:p.name,start:p.start,weeks:p.weeks,units:'kg',rounding:2.5,refs,checkin:CLASSIC_CHECKIN,days};
+  if(p.weekMeta)out.weekMeta=p.weekMeta;if(p.warmup)out.warmup=p.warmup;if(p.notes)out.sections=[{title:'Notes',items:[p.notes]}];
+  return out}
 
 // Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
 export function blockSpans(programs){
