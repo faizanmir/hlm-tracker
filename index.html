@@ -159,9 +159,11 @@ body{margin:0}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp,runTransaction,getDocsFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {firebaseConfig} from "./config.js";
+// ?v= is the release tag. GitHub Pages lets browsers cache files for 10 minutes, so a new index.html could otherwise load an
+// old program.js and stop on a missing import. Change the tag in both imports whenever program.js or config.js changes.
+import {firebaseConfig} from "./config.js?v=2026-12-14.1";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
-  DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "./program.js";
+  DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "./program.js?v=2026-12-14.1";
 (function(){
 // ---------- Program (mirrors the spreadsheet formulas) ----------
 const START = parseDate(HLM_SPAN.start);

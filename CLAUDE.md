@@ -21,7 +21,7 @@ Decisions already made by the user — do not reopen them:
 | File | Purpose |
 |---|---|
 | `index.html` | The whole app (HTML + CSS + one `<script type="module">`). Imports the Firebase JS SDK v10.12.2 from `www.gstatic.com` and `./config.js`. |
-| `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
+| `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. | `index.html` imports it as `./program.js?v=<tag>`: change the tag (in both local imports) whenever `program.js` or `config.js` changes, or browsers can mix cached old and new files for 10 minutes.
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |
 | `firestore.rules` | Security rules: only `users/{uid}/**` is readable/writable, and only by that uid. Everything else is denied. |
 | `firebase.json` | Points the Firebase CLI at `firestore.rules` (used for `firebase deploy --only firestore:rules`). |
