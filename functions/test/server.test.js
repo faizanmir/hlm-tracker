@@ -26,8 +26,25 @@ function memoryStore() {
 
 const PROGRAM = {name: 'Next block', start: '2026-12-21', weeks: 2,
   days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', lift: 'bench', main: true, sets: [{load: {pct: 0.75, of: 'bench'}, reps: 5}]}]}}};
+// In-memory tracker data with the same interface as firestore.js trackerData().
+const programStore = {'next-block-20261221': PROGRAM, broken: {name: 'Broken', start: '2026-12-22', weeks: 1, days: {}}};
+const history = {};
 const fakeData = {
-  programs: async () => ({'next-block-20261221': PROGRAM, broken: {name: 'Broken', start: '2026-12-22', weeks: 1, days: {}}}),
+  programs: async () => structuredClone(programStore),
+  async saveProgram(uid, id, program, savedAt) {
+    let versionId = null;
+    if (programStore[id]) { versionId = `${id}~${savedAt}`; history[versionId] = {programId: id, savedAt, program: structuredClone(programStore[id])}; }
+    const replaced = !!programStore[id];
+    programStore[id] = structuredClone(program);
+    return {versionId, replaced};
+  },
+  async deleteProgram(uid, id, savedAt) {
+    if (!programStore[id]) return {versionId: null, existed: false};
+    const versionId = `${id}~${savedAt}`; history[versionId] = {programId: id, savedAt, program: programStore[id]}; delete programStore[id];
+    return {versionId, existed: true};
+  },
+  versions: async (uid, id) => Object.entries(history).filter(([, v]) => v.programId === id).map(([versionId, v]) => ({versionId, savedAt: v.savedAt, name: v.program.name})).sort((a, b) => b.savedAt - a.savedAt),
+  version: async (uid, versionId) => structuredClone(history[versionId] ?? null),
   sessions: async () => ({'w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}}, 'w2-mon': {notes: 'ok'},
     'next-block-20261221~w1-mon': {sets: {bench: {0: {w: '90', r: '5', done: true}}}}}),
   weeks: async () => ({w1: {bw: '106.5'}, 'next-block-20261221~w1': {bw: '105'}}),
@@ -41,7 +58,7 @@ before(async () => {
     verifyIdToken: async t => { if (t === 'owner-id-token') return {uid: 'owner'}; if (t === 'other-id-token') return {uid: 'someone-else'}; throw new Error('bad'); },
     ownerUid: 'owner', firebaseConfig: {apiKey: 'k'},
   });
-  const handler = createHandler({oauth, makeMcpServer: uid => createMcpServer({uid, data: fakeData}), baseUrl: () => base});
+  const handler = createHandler({oauth, makeMcpServer: uid => createMcpServer({uid, data: fakeData, now: () => clock}), baseUrl: () => base});
   server = http.createServer(async (req, res) => {
     // Express-like request/response surface, as Cloud Functions provides.
     const url = new URL(req.url, 'http://x');
@@ -163,7 +180,7 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   const {access_token} = await (await exchange(id, await codeFor(id))).json();
   const client = await mcpClient(access_token);
   const names = (await client.listTools()).tools.map(t => t.name).sort();
-  assert.deepEqual(names, ['get_logs', 'get_program', 'list_blocks']);
+  assert.deepEqual(names, ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_program']);
 
   const blocks = JSON.parse((await call(client, 'list_blocks')).body);
   assert.deepEqual(blocks.blocks.map(b => b.id), ['hlm', 'next-block-20261221']);
@@ -174,7 +191,9 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   const prog = JSON.parse((await call(client, 'get_program', {id: 'next-block-20261221'})).body);
   assert.equal(prog.days['w1-mon'].items[0].sets[0].load.pct, 0.75);
   assert.equal((await call(client, 'get_program', {id: 'missing'})).isError, true);
-  assert.match((await call(client, 'get_program', {id: 'hlm'})).body, /built into the app/);
+  const hlmMissing = await call(client, 'get_program', {id: 'hlm'});
+  assert.equal(hlmMissing.isError, true);
+  assert.match(hlmMissing.body, /Open the tracker app once/);
 
   const hlmW1 = JSON.parse((await call(client, 'get_logs', {block_id: 'hlm', week: 1})).body);
   assert.deepEqual(Object.keys(hlmW1.sessions), ['w1-mon']);
@@ -196,8 +215,95 @@ test('access tokens expire; refresh rotates and old refresh tokens fail', async 
   assert.equal(refreshed.status, 200);
   const second = await refreshed.json();
   const client = await mcpClient(second.access_token);
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 8);
   await client.close();
   const reused = await postForm('/token', {grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id: id});
   assert.equal(reused.status, 400);
+});
+
+async function connected() {
+  const id = await registerClient();
+  const {access_token} = await (await exchange(id, await codeFor(id))).json();
+  return mcpClient(access_token);
+}
+const WINTER = {name: 'Winter base', start: '2027-01-04', weeks: 1,
+  days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', lift: 'bench', main: true, sets: [{load: {pct: 0.7, of: 'bench', plus: 2.5}, reps: 5}]}]}}};
+
+test('program_format explains loads and the id rule', async () => {
+  const client = await connected();
+  const f = (await call(client, 'program_format')).body;
+  assert.match(f, /MROUND/);
+  assert.match(f, /keep the ids of exercises that were logged/);
+  await client.close();
+});
+
+test('save_program saves a valid JSON program, then replacing keeps the old version, which can be restored', async () => {
+  const client = await connected();
+  const first = JSON.parse((await call(client, 'save_program', {id: 'winter-base', program: WINTER})).body);
+  assert.deepEqual([first.saved, first.replaced], ['winter-base', false]);
+  assert.equal(programStore['winter-base'].days['w1-mon'].items[0].sets[0].load.plus, 2.5);
+  clock += 1000;
+  const edited = structuredClone(WINTER); edited.name = 'Winter base v2';
+  const second = JSON.parse((await call(client, 'save_program', {id: 'winter-base', program: edited})).body);
+  assert.equal(second.replaced, true);
+  assert.equal(programStore['winter-base'].name, 'Winter base v2');
+  const versions = JSON.parse((await call(client, 'list_program_versions', {id: 'winter-base'})).body);
+  assert.equal(versions[0].name, 'Winter base');
+  clock += 1000;
+  await call(client, 'restore_program_version', {version_id: versions[0].versionId});
+  assert.equal(programStore['winter-base'].name, 'Winter base');
+  assert.equal(JSON.parse((await call(client, 'list_program_versions', {id: 'winter-base'})).body).length, 2, 'the restore archived v2');
+  await client.close();
+});
+
+test('save_program refuses invalid and overlapping programs and saves nothing', async () => {
+  const client = await connected();
+  const before = JSON.stringify(programStore);
+  const bad = await call(client, 'save_program', {id: 'bad', program: {name: 'Bad', start: '2027-02-02', weeks: 1, days: {}}});
+  assert.equal(bad.isError, true);
+  assert.match(bad.body, /start must be a Monday/);
+  const overlap = await call(client, 'save_program', {id: 'clash', program: {...WINTER, name: 'Clash', start: '2026-12-14'}});
+  assert.equal(overlap.isError, true);
+  assert.match(overlap.body, /Dates overlap "HLM Block"/);
+  assert.equal((await call(client, 'save_program', {id: 'x'})).isError, true, 'neither program nor csv');
+  assert.equal(JSON.stringify(programStore), before);
+  await client.close();
+});
+
+test('save_program accepts CSV and reports CSV line errors', async () => {
+  const client = await connected();
+  const csv = 'week,day,exercise,lift,sets,reps,load\n1,Mon,Bench Press,bench,3,5,75%bench\n1,Sat,Squat,squat,3,5,75%squat\n';
+  const r = JSON.parse((await call(client, 'save_program', {csv, name: 'Spring', start: '2027-03-01'})).body);
+  assert.equal(r.saved, 'spring-20270301');
+  assert.deepEqual(programStore['spring-20270301'].days['w1-mon'].items[0].sets[0].load, {pct: 0.75, of: 'bench'});
+  const bad = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Funday,Row,3,5,50\n', name: 'X', start: '2027-04-05'});
+  assert.match(bad.body, /Line 2: day "Funday"/);
+  await client.close();
+});
+
+test('the HLM block can be edited through id hlm but not deleted', async () => {
+  const client = await connected();
+  const hlm = {name: 'HLM Block', start: '2026-10-05', weeks: 11, days: {'w11-tue': {type: 'train', items: [{id: 'dead-single', name: 'Deadlift singles', lift: 'dead', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'dead'}, reps: 1}]}]}}};
+  programStore.hlm = structuredClone(hlm);
+  const got = JSON.parse((await call(client, 'get_program', {id: 'hlm'})).body);
+  assert.equal(got.days['w11-tue'].items[0].id, 'dead-single');
+  hlm.days['w11-tue'].items[0].sets.push({load: {pct: 0.95, of: 'dead', plus: 5}, reps: 1, opt: true});
+  const saved = JSON.parse((await call(client, 'save_program', {id: 'hlm', program: hlm})).body);
+  assert.equal(saved.replaced, true);
+  assert.equal(programStore.hlm.days['w11-tue'].items[0].sets.length, 2);
+  const del = await call(client, 'delete_program', {id: 'hlm'});
+  assert.equal(del.isError, true);
+  assert.ok(programStore.hlm, 'still there');
+  await client.close();
+});
+
+test('delete_program removes a program and keeps it in history', async () => {
+  const client = await connected();
+  await call(client, 'save_program', {id: 'temp-block', program: {...WINTER, name: 'Temp', start: '2027-06-07'}});
+  const r = JSON.parse((await call(client, 'delete_program', {id: 'temp-block'})).body);
+  assert.equal(r.deleted, 'temp-block');
+  assert.equal(programStore['temp-block'], undefined);
+  assert.equal(JSON.parse((await call(client, 'list_program_versions', {id: 'temp-block'})).body).length, 1);
+  assert.equal((await call(client, 'delete_program', {id: 'temp-block'})).isError, true);
+  await client.close();
 });

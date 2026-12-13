@@ -30,7 +30,7 @@ function buildHandler() {
   });
   return createHandler({
     oauth,
-    makeMcpServer: uid => createMcpServer({uid, data}),
+    makeMcpServer: uid => createMcpServer({uid, data, now: () => Date.now()}),
     baseUrl: req => 'https://' + (req.get('x-forwarded-host') || req.get('host')),
   });
 }

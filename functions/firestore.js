@@ -1,3 +1,5 @@
+import {FieldValue} from 'firebase-admin/firestore';
+
 // Firestore adapters. OAuth state lives in top-level mcp_* collections, which firestore.rules closes to every client;
 // only this function (Admin SDK) can read them. Tracker data is read from users/{uid}, the same documents the app uses.
 
@@ -35,5 +37,39 @@ export function trackerData(db) {
     sessions: uid => all(uid, 'sessions'),
     weeks: uid => all(uid, 'weeks'),
     async settings(uid) { const s = await user(uid).collection('settings').doc('main').get(); return s.exists ? clean(s.data()) : null; },
+    // Writes a program; the version it replaces is first copied to program_history, in the same transaction.
+    saveProgram(uid, id, program, savedAt) {
+      const ref = user(uid).collection('programs').doc(id);
+      return db.runTransaction(async tx => {
+        const cur = await tx.get(ref);
+        const versionId = cur.exists ? archive(tx, uid, id, cur.data(), savedAt) : null;
+        tx.set(ref, {...program, updatedAt: FieldValue.serverTimestamp()});
+        return {versionId, replaced: cur.exists};
+      });
+    },
+    // Deletes a program after copying it to program_history.
+    deleteProgram(uid, id, savedAt) {
+      const ref = user(uid).collection('programs').doc(id);
+      return db.runTransaction(async tx => {
+        const cur = await tx.get(ref);
+        if (!cur.exists) return {versionId: null, existed: false};
+        const versionId = archive(tx, uid, id, cur.data(), savedAt);
+        tx.delete(ref);
+        return {versionId, existed: true};
+      });
+    },
+    async versions(uid, id) {
+      const q = await user(uid).collection('program_history').where('programId', '==', id).get();
+      return q.docs.map(d => ({versionId: d.id, savedAt: d.get('savedAt'), name: d.get('program.name')})).sort((a, b) => b.savedAt - a.savedAt);
+    },
+    async version(uid, versionId) {
+      const s = await user(uid).collection('program_history').doc(versionId).get();
+      return s.exists ? {programId: s.get('programId'), program: s.get('program')} : null;
+    },
   };
+  function archive(tx, uid, id, program, savedAt) {
+    const versionId = `${id}~${savedAt}`;
+    tx.set(user(uid).collection('program_history').doc(versionId), {programId: id, savedAt, program: clean(program)});
+    return versionId;
+  }
 }

@@ -1,7 +1,7 @@
 // MCP tools over one user's tracker data. data is the interface in firestore.js (or a fake in tests).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {HLM_SPAN, blockSpans, validateProgram, isoDate} from './program.js';
+import {HLM_SPAN, blockSpans, validateProgram, isoDate, csvToProgram, programId, overlapErrors, CSV_TEMPLATE} from './program.js';
 
 const DEFAULT_1RM = {s: 142.5, b: 120, d: 205};
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
@@ -20,7 +20,23 @@ function logsOf(blockId, docs, week) {
   return out;
 }
 
-export function createMcpServer({uid, data}) {
+const FORMAT = `A program is a JSON document:
+{name, start:"YYYY-MM-DD" (must be a Monday), weeks (1-52), notes?, warmup?:[text],
+ weekMeta?: {"1": {label, ph:"vol|int|del|test", n?: phase number, deload?, test?, rule?: text shown on every day, scheme?: short text}},
+ days: {"w1-mon": {type:"train|recovery|rest", title?, text? (recovery/rest), warmup?:[text] (replaces the program warm-up that day),
+   items?: [{id, name, lift?:"squat|bench|dead", main?: true for the tracked main lift, singles?, rpe?, note?,
+     sets: [{load, reps, rpe?, opt?: true for optional sets}]}]}}}
+Day keys are w{week}-{mon|tue|wed|thu|fri|sat|sun}. Days not listed are rest days.
+load is one of: a kg number (100); {pct: 0.75, of: "bench"} meaning MROUND(bench 1RM × 0.75, 2.5); {pct, of, plus: 5} adds kg after rounding; or text ("RPE 8", "Light").
+reps is a number or text ("30s", "8-10"). Exercise ids are lowercase letters, digits and dashes, unique within a day.
+Logged sets are matched to exercises by id: when editing a block that already has logs, keep the ids of exercises that were logged.
+Blocks may not overlap in dates. The built-in HLM block has id "hlm"; it can be edited but not deleted.
+
+CSV is also accepted (save_program with csv, name and start): one row per exercise per day; rows for the same exercise on the same day add sets.
+Template:
+${CSV_TEMPLATE}`;
+
+export function createMcpServer({uid, data, now}) {
   const server = new McpServer({name: 'hlm-tracker', version: '1.0.0'});
 
   server.registerTool('list_blocks', {
@@ -46,8 +62,8 @@ export function createMcpServer({uid, data}) {
     inputSchema: {id: z.string().describe('Program id from list_blocks')},
     annotations: {readOnlyHint: true},
   }, async ({id}) => {
-    if (id === HLM_SPAN.id) return text({id, builtIn: true, note: 'The HLM block is built into the app. Its loads come from the 1RM inputs and cannot be read or changed here. Use get_logs to see what was lifted.'});
     const programs = await data.programs(uid);
+    if (id === HLM_SPAN.id && !programs[id]) return failure('The HLM block has no editable copy yet. Open the tracker app once while online; it creates the copy, then try again.');
     if (!programs[id]) return failure(`No program with id "${id}". Call list_blocks to see the ids.`);
     return text({id, ...programs[id]});
   });
@@ -67,6 +83,78 @@ export function createMcpServer({uid, data}) {
     if (block_id !== HLM_SPAN.id && !programs[block_id]) return failure(`No block with id "${block_id}". Call list_blocks to see the ids.`);
     const [sessions, weeks] = await Promise.all([data.sessions(uid), data.weeks(uid)]);
     return text({block_id, week: week ?? null, sessions: logsOf(block_id, sessions, week), weeks: logsOf(block_id, weeks, week)});
+  });
+
+  server.registerTool('program_format', {
+    title: 'Program format',
+    description: 'Explains the program document format, the CSV format and the rules save_program checks. Read this before writing a program.',
+    annotations: {readOnlyHint: true},
+  }, async () => text(FORMAT));
+
+  server.registerTool('save_program', {
+    title: 'Save a program',
+    description: 'Creates or replaces a training block in the tracker. Give either program (a JSON document, see program_format) with id, '
+      + 'or csv with name and start. The program is validated and checked for date overlap with other blocks; nothing is saved if there are errors. '
+      + 'A replaced program is kept in its version history and can be restored. To edit the current HLM block use id "hlm".',
+    inputSchema: {
+      id: z.string().optional().describe('Program id. Required with program. For CSV it is made from name and start.'),
+      program: z.record(z.string(), z.any()).optional().describe('Program document'),
+      csv: z.string().optional().describe('Program as CSV text'),
+      name: z.string().optional().describe('Program name (CSV only)'),
+      start: z.string().optional().describe('Start date YYYY-MM-DD, a Monday (CSV only)'),
+    },
+    annotations: {destructiveHint: true},
+  }, async ({id, program, csv, name, start}) => {
+    if (!!program === !!csv) return failure('Give exactly one of program or csv.');
+    let doc = program;
+    if (csv != null) {
+      if (!name || !start) return failure('CSV needs name and start.');
+      const r = csvToProgram(csv, name, start);
+      if (r.errors.length) return failure('Not saved. CSV problems:\n' + r.errors.join('\n'));
+      doc = r.program;
+      id = id || programId(name, start);
+    }
+    if (!id) return failure('Give the program id.');
+    const programs = await data.programs(uid);
+    const problems = validateProgram(id, doc).concat(validateProgram(id, doc).length ? [] : overlapErrors(id, doc, blockSpans(programs)));
+    if (problems.length) return failure('Not saved. Problems:\n' + problems.join('\n'));
+    const r = await data.saveProgram(uid, id, doc, now());
+    return text({saved: id, replaced: r.replaced, previousVersion: r.versionId,
+      note: r.replaced ? 'The previous version is kept; restore_program_version can bring it back.' : 'New block saved. It appears in the app\'s block picker.'});
+  });
+
+  server.registerTool('delete_program', {
+    title: 'Delete a program',
+    description: 'Deletes an uploaded program. Its logs stay in the tracker and the program is kept in version history. The HLM block cannot be deleted.',
+    inputSchema: {id: z.string().describe('Program id from list_blocks')},
+    annotations: {destructiveHint: true},
+  }, async ({id}) => {
+    if (id === HLM_SPAN.id) return failure('The HLM block cannot be deleted. Use save_program with id "hlm" to change it.');
+    const r = await data.deleteProgram(uid, id, now());
+    if (!r.existed) return failure(`No program with id "${id}".`);
+    return text({deleted: id, savedVersion: r.versionId});
+  });
+
+  server.registerTool('list_program_versions', {
+    title: 'List program versions',
+    description: 'Lists earlier versions of a program (kept whenever save_program replaced it or delete_program removed it), newest first.',
+    inputSchema: {id: z.string().describe('Program id')},
+    annotations: {readOnlyHint: true},
+  }, async ({id}) => text(await data.versions(uid, id)));
+
+  server.registerTool('restore_program_version', {
+    title: 'Restore a program version',
+    description: 'Puts an earlier version back as the current program. The version it replaces is itself kept in history.',
+    inputSchema: {version_id: z.string().describe('versionId from list_program_versions')},
+    annotations: {destructiveHint: true},
+  }, async ({version_id}) => {
+    const v = await data.version(uid, version_id);
+    if (!v) return failure(`No version "${version_id}".`);
+    const programs = await data.programs(uid);
+    const problems = validateProgram(v.programId, v.program).concat(overlapErrors(v.programId, v.program, blockSpans(programs)));
+    if (problems.length) return failure('Not restored. Problems:\n' + problems.join('\n'));
+    const r = await data.saveProgram(uid, v.programId, v.program, now());
+    return text({restored: v.programId, fromVersion: version_id, previousVersion: r.versionId});
   });
 
   return server;
