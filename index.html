@@ -178,14 +178,13 @@ const WK={
  11:{test:1,ph:'test',label:'Test',n:3}
 };
 const SEC={1:[95,68,55,120],2:[100,72,57.5,125],3:[100,75,60,130],5:[100,77,60,132.5],6:[100,80,62.5,135],7:[100,80,62.5,135],8:[100,80,62.5,137.5],9:[100,82.5,65,140]};
-const LIFTDAY={bench:0,dead:1,squat:5};
 const LIFTNAME={squat:'Squat',bench:'Bench',dead:'Deadlift'};
 const mr=x=>Math.round(x/2.5)*2.5;
 const fmt=n=>typeof n==='number'?String(+n.toFixed(2)):n;
 const rep=(n,w,r)=>Array.from({length:n},()=>({w,r}));
 const E=(id,name,sets,rpe,note,o)=>Object.assign({id,name,sets,rpe,note:note||''},o||{});
 
-function dateOf(w,d){const x=new Date(START);x.setDate(x.getDate()+(w-1)*7+d);return x}
+function dateOf(w,d){const x=new Date(B.start);x.setDate(x.getDate()+(w-1)*7+d);return x}
 function dstr(x){return x.getDate()+' '+MON[x.getMonth()]}
 function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+dstr(dateOf(w,6))}
 
@@ -233,17 +232,30 @@ function weekRule(w){const k=WK[w];if(k.deload)return 'Deload – non-negotiable
   if(k.test)return 'No peak. Work up to heavy singles capped at RPE 9 – no grinders, no misses. Stop at the first RPE 9.';
   return 'One top set weight only – never repeat it. No off-script sets. No AMRAPs. Stop at the prescribed rep count.'}
 function scheme(w){const k=WK[w];if(k.deload)return 'Deload 3 × 5';if(k.test)return 'Singles @ RPE 8–9';return k.t===1?`1 × ${k.r} + ${k.b} × ${k.r}`:`${k.t} × ${k.r}`}
-function topLoad(w,orm1){const k=WK[w];if(k.deload)return mr(orm1*TMF*.6);if(k.test)return null;return mr(orm1*k.p)}
 const WARMUP=['10 min LISS (HR 110–130)','5–7 min dynamic stretching','Barbell ramp: bar ×12–15, 30% ×8, 50% ×5, 75% ×3'];
 const RPE_TBL=[[7,.892],[7.5,.907],[8,.922],[8.5,.939],[9,.955],[9.5,.978],[10,1]];
 function e1rm(load,rpe){let p=null;for(const [r,v] of RPE_TBL) if(rpe>=r)p=v;return p?mr(load/p):null}
 
+// ---------- Blocks ----------
+// A block is one dated program. Every view reads the selected block through B, never the HLM tables directly.
+// The HLM block keeps its unprefixed document IDs (w4-mon, w4) so data logged before blocks existed still lines up.
+const HLM={id:'hlm',name:'HLM Block',prefix:'',start:START,weeks:11,
+  wk:w=>WK[w],day:buildDay,rule:weekRule,scheme,
+  warmup:day=>WARMUP.concat(day.pressing?['Left lat pre-activation 2×15 (left only)']:[])};
+let B=HLM;
+function todayIn(b){const t=new Date();t.setHours(0,0,0,0);const diff=Math.floor((t-b.start)/864e5);return {w:Math.floor(diff/7)+1,d:((diff%7)+7)%7}}
+const dayOf=(w,d)=>B.day(w,d,orm());
+// Day index and heaviest numeric target of the main sets for a lift in week w. kg is null for singles (test) days.
+function liftTarget(w,lift){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.type!=='train')continue;
+  const ex=day.items.filter(e=>e.lift===lift&&e.main);if(!ex.length)continue;
+  if(ex.some(e=>e.singles))return {d,kg:null};
+  const kgs=ex.flatMap(e=>e.sets.map(x=>x.w)).filter(x=>typeof x==='number');return {d,kg:kgs.length?Math.max(...kgs):null}}
+  return null}
+
 // ---------- State ----------
 const S={sessions:{},weeks:{},settings:{s:142.5,b:120,d:205},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
-const today=new Date();today.setHours(0,0,0,0);
-const diff=Math.floor((today-START)/864e5);
-const TODAY={w:Math.floor(diff/7)+1,d:((diff%7)+7)%7};
-if(TODAY.w>=1&&TODAY.w<=11){S.view.week=TODAY.w;S.view.day=TODAY.d}else if(TODAY.w>11){S.view.week=11}
+let TODAY=todayIn(B);
+if(TODAY.w>=1&&TODAY.w<=B.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else if(TODAY.w>B.weeks){S.view.week=B.weeks}
 try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
 
 // ---------- Firebase store ----------
@@ -254,9 +266,10 @@ let inflight=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function setSync(t){$('sync').textContent=t}
-function sessKey(w,d){return 'w'+w+'-'+DAYID[d]}
+function sessKey(w,d){return B.prefix+'w'+w+'-'+DAYID[d]}
+function weekKey(w){return B.prefix+'w'+w}
 function getSess(w,d,create){const k=sessKey(w,d);if(!S.sessions[k]&&create)S.sessions[k]={sets:{},warm:{},speed:{},trap:{},notes:'',done:false};return S.sessions[k]}
-function getWeek(w,create){const k='w'+w;if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
+function getWeek(w,create){const k=weekKey(w);if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
 function orm(){return S.settings}
 const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
 function merge(t,s){for(const k in s){if(isObj(s[k])){if(!isObj(t[k]))t[k]={};merge(t[k],s[k])}else t[k]=s[k]}return t}
@@ -278,7 +291,7 @@ function flush(col,id){
     .catch(e=>{inflight--;setSync('Not saved – '+(e.code||'error'));console.warn(e)});
 }
 const patchSess=(w,d,f)=>patch('sessions',sessKey(w,d),f);
-const patchWeek=(w,f)=>patch('weeks','w'+w,f);
+const patchWeek=(w,f)=>patch('weeks',weekKey(w),f);
 
 // deferred render while typing
 let pendingRender=false;
@@ -328,12 +341,12 @@ async function importJSON(file){
 }
 
 // ---------- Derived ----------
-function dayProgress(w,d){const day=buildDay(w,d,orm());const s=getSess(w,d);
+function dayProgress(w,d){const day=dayOf(w,d);const s=getSess(w,d);
   if(day.type!=='train'){return {total:1,done:s&&s.done?1:0}}
   let total=0,done=0;for(const ex of day.items){ex.sets.forEach((st,i)=>{if(st.opt)return;total++;if(s&&s.sets[ex.id]&&s.sets[ex.id][i]&&s.sets[ex.id][i].done)done++})}
   if(s&&s.done)done=total;return {total,done}}
-function weekProgress(w){let t=0,d=0;for(let i=0;i<7;i++){const day=buildDay(w,i,orm());if(day.type!=='train')continue;const p=dayProgress(w,i);t+=p.total;d+=p.done}return {t,d}}
-function bestSet(w,lift){const d=LIFTDAY[lift];const day=buildDay(w,d,orm());const s=getSess(w,d);if(!s)return null;
+function weekProgress(w){let t=0,d=0;for(let i=0;i<7;i++){const day=dayOf(w,i);if(day.type!=='train')continue;const p=dayProgress(w,i);t+=p.total;d+=p.done}return {t,d}}
+function bestSet(w,lift){const t=liftTarget(w,lift);if(!t)return null;const d=t.d;const day=dayOf(w,d);const s=getSess(w,d);if(!s)return null;
   const ex=day.items.find(e=>e.lift===lift&&e.main);if(!ex)return null;const arr=(s.sets&&s.sets[ex.id])||{};let best=null;
   Object.values(arr).forEach(x=>{if(!x||!x.done)return;const wt=parseFloat(x.w),r=parseFloat(x.r),rp=parseFloat(x.rpe);if(isNaN(wt))return;if(!best||wt>best.w)best={w:wt,r:isNaN(r)?'':r,rpe:isNaN(rp)?'':rp}});
   if(best){best.speed=(s.speed||{})[ex.id]||'';best.trap=(s.trap||{})[ex.id]||''}return best}
@@ -352,7 +365,7 @@ const LIFTS=['squat','bench','dead'];
 const REC=['sleep','appetite','motivation'];
 function weekStats(w){
   const {t,d}=weekProgress(w);let vol=0;
-  for(let i=0;i<7;i++){const day=buildDay(w,i,orm());const s=getSess(w,i);if(day.type!=='train'||!s)continue;
+  for(let i=0;i<7;i++){const day=dayOf(w,i);const s=getSess(w,i);if(day.type!=='train'||!s)continue;
     for(const ex of day.items){const arr=(s.sets||{})[ex.id]||{};
       for(const x of Object.values(arr)){if(!x||!x.done)continue;const kg=parseFloat(x.w);
         if(!isNaN(kg)&&/^\d+(\.\d+)?$/.test(String(x.r||'').trim()))vol+=kg*parseFloat(x.r)}}}
@@ -363,26 +376,26 @@ function weekStats(w){
 const fmtVol=v=>v>=1000?(v/1000).toFixed(1)+' t':v+' kg';
 // Encouraging summary built only from what was actually logged: no praise for work that isn't there.
 function weekPraise(w){
-  const st=weekStats(w),k=WK[w];
+  const st=weekStats(w),k=B.wk(w);
   if(!st.done){return TODAY.w<w?{big:`Week ${w} hasn't started yet.`,lines:[]}:{big:'Nothing logged for this week yet.',lines:['Fill in your sets on the Train tab and this card adds them up.']}}
   const lines=[];let big;
   if(st.done>=st.total)big=`All ${st.total} sets done. A complete week.`;
   else if(st.pct>=75)big=`${st.done} of ${st.total} sets done. Solid week.`;
-  else big=`${st.done} sets done this week. Every one counts toward week 11.`;
+  else big=`${st.done} sets done this week. Every one counts toward week ${B.weeks}.`;
   if(k.deload)lines.push('Deload respected. Recovery is part of the training.');
   if(st.vol)lines.push(`You moved ${fmtVol(st.vol)} in total.`);
   const pv=w>1?weekStats(w-1):null;
-  if(pv&&pv.vol&&st.vol>pv.vol&&!k.deload&&!WK[w-1].deload)lines.push(`That's ${Math.round((st.vol/pv.vol-1)*100)}% more volume than week ${w-1}.`);
+  if(pv&&pv.vol&&st.vol>pv.vol&&!k.deload&&!B.wk(w-1).deload)lines.push(`That's ${Math.round((st.vol/pv.vol-1)*100)}% more volume than week ${w-1}.`);
   if(pv)for(const l of LIFTS){if(st.top[l]!=null&&pv.top[l]!=null&&st.top[l]>pv.top[l])lines.push(`${LIFTNAME[l]} top set up ${fmt(st.top[l]-pv.top[l])} kg on last week.`)}
   if(REC.every(m=>st.rec[m])&&st.bw!=null)lines.push('Recovery fully logged. That keeps the plan honest.');
   return {big,lines}}
-// Small SVG charts across weeks 1–11. The selected week is drawn in the accent colour.
+// Small SVG charts across every week of the block. The selected week is drawn in the accent colour.
 const CW=330,CH=120,PL=30,PR=8,PT=14,PB=18;
-const cx=i=>PL+(i-0.5)*(CW-PL-PR)/11;
+const cx=i=>PL+(i-0.5)*(CW-PL-PR)/B.weeks;
 function chartFrame(lo,hi,fmtY){let g='';for(const v of [lo,hi]){const y=cy(v,lo,hi);g+=`<line x1="${PL}" x2="${CW-PR}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${PL-4}" y="${y+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${fmtY(v)}</text>`}
-  for(let i=1;i<=11;i++)g+=`<text x="${cx(i)}" y="${CH-4}" text-anchor="middle" font-size="9" style="fill:var(--muted)">W${i}</text>`;return g}
+  for(let i=1;i<=B.weeks;i++)g+=`<text x="${cx(i)}" y="${CH-4}" text-anchor="middle" font-size="9" style="fill:var(--muted)">W${i}</text>`;return g}
 function cy(v,lo,hi){return PT+(CH-PT-PB)*(1-(hi===lo?0.5:(v-lo)/(hi-lo)))}
-function barChart(vals,sel,fmtY,fmtV){const hi=Math.max(1,...vals.map(v=>v||0));let g=chartFrame(0,hi,fmtY);const bw=(CW-PL-PR)/11*0.6;
+function barChart(vals,sel,fmtY,fmtV){const hi=Math.max(1,...vals.map(v=>v||0));let g=chartFrame(0,hi,fmtY);const bw=(CW-PL-PR)/B.weeks*0.6;
   vals.forEach((v,i)=>{if(!v)return;const y=cy(v,0,hi);g+=`<rect x="${cx(i+1)-bw/2}" y="${y}" width="${bw}" height="${CH-PB-y}" rx="2" style="fill:${i+1===sel?'var(--accent)':'var(--sunk)'};stroke:var(--line)"/>`;
     if(i+1===sel)g+=`<text x="${cx(i+1)}" y="${y-3}" text-anchor="middle" font-size="9.5" font-weight="600" style="fill:var(--ink)">${fmtV(v)}</text>`});
   return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>`}
@@ -395,7 +408,7 @@ function lineChart(series,sel,fmtY,fixed){const all=series.flatMap(s=>s.vals).fi
     pts.forEach((p,i)=>{if(p)g+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i+1===sel?3.5:2.2}" style="fill:${s.color}"><title>W${i+1} ${esc(s.name)}: ${s.vals[i]}</title></circle>`})}
   return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>${series.length>1?`<div class="legend">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`:''}`}
 function renderProgress(w){
-  const st=[];for(let i=1;i<=11;i++)st.push(weekStats(i));const pr=weekPraise(w);
+  const st=[];for(let i=1;i<=B.weeks;i++)st.push(weekStats(i));const pr=weekPraise(w);
   let h=`<div class="card praise"><p class="big">${esc(pr.big)}</p>${pr.lines.length?`<ul>${pr.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`;
   const C={squat:'var(--vol)',bench:'var(--int)',dead:'var(--test)'};
   h+=`<div class="card"><h3>Block progress</h3><div class="charts">
@@ -408,15 +421,15 @@ function renderProgress(w){
   return h}
 // All weeks side by side. Each cell shows the change from the previous week that has a value.
 function renderCompare(){
-  const st=[null];for(let i=1;i<=11;i++)st.push(weekStats(i));
-  const wks=[...Array(11)].map((_,i)=>i+1);const cur=w=>TODAY.w===w?' curw':'';
+  const st=[null];for(let i=1;i<=B.weeks;i++)st.push(weekStats(i));
+  const wks=[...Array(B.weeks)].map((_,i)=>i+1);const cur=w=>TODAY.w===w?' curw':'';
   const row=(label,get,show,opt={})=>{let h=`<tr><td>${label}</td>`;let last=null;
     for(const w of wks){const v=get(st[w]);let ch='';
       if(v!=null&&last!=null&&v!==last&&!opt.noDelta){const d=v-last;ch=`<small class="${d>0&&!opt.neutral?'up':''}">${d>0?'▲ +':'▼ '}${opt.dfmt?opt.dfmt(Math.abs(d)):fmt(+Math.abs(d).toFixed(2))}</small>`}
       h+=`<td class="num${cur(w)}">${v==null?'–':show(v,st[w])}${ch}</td>`;if(v!=null)last=v}
     return h+'</tr>'};
-  let h=`<div class="head"><div class="eyebrow">Weeks 1–11</div><h2>Week by week</h2><p class="rule">Each cell shows the change from the last week that has a value. Tap a week to open it.</p></div>`;
-  h+=`<div class="card tbl cmp"><table><thead><tr><th>Metric</th>${wks.map(w=>`<th class="num ph-${WK[w].ph}${cur(w)}"><button data-goto="${w}" style="color:var(--ph)">W${w}<br>${WK[w].label}</button></th>`).join('')}</tr></thead><tbody>`;
+  let h=`<div class="head"><div class="eyebrow">Weeks 1–${B.weeks}</div><h2>Week by week</h2><p class="rule">Each cell shows the change from the last week that has a value. Tap a week to open it.</p></div>`;
+  h+=`<div class="card tbl cmp"><table><thead><tr><th>Metric</th>${wks.map(w=>`<th class="num ph-${B.wk(w).ph}${cur(w)}"><button data-goto="${w}" style="color:var(--ph)">W${w}<br>${B.wk(w).label}</button></th>`).join('')}</tr></thead><tbody>`;
   h+=row('Sets done',x=>x.done?x.pct:null,(v,x)=>`${x.done}/${x.total}<small>${v}%</small>`,{noDelta:1});
   h+=row('Volume',x=>x.vol||null,v=>fmtVol(v),{dfmt:fmtVol});
   for(const l of LIFTS)h+=row(LIFTNAME[l]+' top set',x=>x.top[l],v=>fmt(v)+' kg',{dfmt:d=>fmt(d)+' kg'});
@@ -426,8 +439,8 @@ function renderCompare(){
   return h}
 function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
 function recoveryAlert(){const M=['sleep','appetite','motivation'];const drops=[];
-  for(let w=2;w<=11;w++){const a=getWeek(w-1),b=getWeek(w);if(!a||!b){drops[w]=0;continue}let n=0;for(const m of M){if(a[m]&&b[m]&&b[m]<a[m])n++}drops[w]=n}
-  for(let w=3;w<=11;w++){if(drops[w]>=2&&drops[w-1]>=2)return w}return null}
+  for(let w=2;w<=B.weeks;w++){const a=getWeek(w-1),b=getWeek(w);if(!a||!b){drops[w]=0;continue}let n=0;for(const m of M){if(a[m]&&b[m]&&b[m]<a[m])n++}drops[w]=n}
+  for(let w=3;w<=B.weeks;w++){if(drops[w]>=2&&drops[w-1]>=2)return w}return null}
 
 // ---------- Render ----------
 function render(){
@@ -437,10 +450,10 @@ function render(){
   if(gated){$('weeks').hidden=true;$('days').hidden=true;$('app').innerHTML=renderGate();return}
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
-  let h='';for(let w=1;w<=11;w++){const k=WK[w];h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
+  let h='';for(let w=1;w<=B.weeks;w++){const k=B.wk(w);h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
   $('weeks').innerHTML=h;$('weeks').hidden=v.tab==='block'||v.tab==='rules'||v.tab==='compare';
   // days strip
-  if(v.tab==='train'){let dh='';for(let d=0;d<7;d++){const day=buildDay(v.week,d,orm());const p=dayProgress(v.week,d);const dt=dateOf(v.week,d);
+  if(v.tab==='train'){let dh='';for(let d=0;d<7;d++){const day=dayOf(v.week,d);const p=dayProgress(v.week,d);const dt=dateOf(v.week,d);
     const cls=['day',day.type!=='train'?'rest':'',p.done>0?(p.done>=p.total?'full':'has'):'',(TODAY.w===v.week&&TODAY.d===d)?'today':''].join(' ');
     dh+=`<button class="${cls}" id="dy-${d}" data-day="${d}" aria-pressed="${v.day===d}"><b>${DAYN[d]}</b><span>${dt.getDate()} ${MON[dt.getMonth()]}</span><i></i></button>`}
     $('days').innerHTML=dh;$('days').hidden=false}else $('days').hidden=true;
@@ -454,15 +467,15 @@ function render(){
 }
 
 function renderDay(w,d){
-  const k=WK[w],day=buildDay(w,d,orm()),s=getSess(w,d)||{sets:{},warm:{},speed:{},trap:{},notes:'',done:false};
+  const k=B.wk(w),day=dayOf(w,d),s=getSess(w,d)||{sets:{},warm:{},speed:{},trap:{},notes:'',done:false};
   const dt=dateOf(w,d);
-  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">Week ${w} · ${DAYN[d]} ${dstr(dt)}<span class="chip">Phase ${k.n} ${k.label}</span></div><h2>${esc(day.title)}</h2>${day.type==='train'?`<p class="rule">${weekRule(w)}</p>`:''}</div>`;
+  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">Week ${w} · ${DAYN[d]} ${dstr(dt)}<span class="chip">Phase ${k.n} ${k.label}</span></div><h2>${esc(day.title)}</h2>${day.type==='train'?`<p class="rule">${B.rule(w)}</p>`:''}</div>`;
   if(day.type!=='train'){
     h+=`<div class="card restcard"><p>${esc(day.text)}</p>${day.type==='recovery'?`<button class="btn ${s.done?'ok':''}" id="rest-done" data-act="restdone">${s.done?'✓ Recovery done':'Mark recovery done'}</button>`:''}
     <label class="f" for="notes-${w}-${d}" style="width:100%">Notes<textarea id="notes-${w}-${d}" data-f="notes" placeholder="Steps, how you feel, left trap…">${esc(s.notes)}</textarea></label></div>`;
     return h;
   }
-  const warm=WARMUP.concat(day.pressing?['Left lat pre-activation 2×15 (left only)']:[]);
+  const warm=B.warmup(day);
   h+=`<div class="card"><div class="eyebrow" style="margin-bottom:8px">Mandatory warm-up</div><div class="warm">${warm.map((t,i)=>`<button class="tick" id="wu-${i}" data-warm="${i}" aria-pressed="${!!(s.warm||{})[i]}">${(s.warm||{})[i]?'✓ ':''}${esc(t)}</button>`).join('')}</div></div>`;
   h+=`<div class="card">`;
   day.items.forEach((ex,ei)=>{
@@ -496,12 +509,12 @@ function renderDay(w,d){
 }
 
 function renderWeekLog(w){
-  const k=WK[w],wl=getWeek(w)||{};
+  const k=B.wk(w),wl=getWeek(w)||{};
   let h=`<div class="head ph-${k.ph}"><div class="eyebrow">${weekRange(w)}<span class="chip">Phase ${k.n} ${k.label}</span></div><h2>Week ${w} log</h2><p class="rule">Main lifts fill in from the heaviest ticked set of each session.</p></div>`;
   h+=renderProgress(w);
   h+=`<div class="card tbl"><table><thead><tr><th>Lift</th><th class="num">Target</th><th class="num">Done</th><th>Bar speed</th><th>Left trap</th></tr></thead><tbody>`;
-  for(const lift of ['bench','dead','squat']){const b=bestSet(w,lift);const t=topLoad(w,orm()[lift[0]]);
-    h+=`<tr><td>${LIFTNAME[lift]} (${DAYN[LIFTDAY[lift]]})</td><td class="num">${t?fmt(t):'Singles'}</td><td class="num">${fmtSet(b)}</td><td>${esc(b?b.speed:'')||'–'}</td><td>${esc(b?b.trap:'')||'–'}</td></tr>`}
+  for(const lift of ['bench','dead','squat']){const b=bestSet(w,lift);const lt=liftTarget(w,lift);if(!lt)continue;const t=lt.kg;
+    h+=`<tr><td>${LIFTNAME[lift]} (${DAYN[lt.d]})</td><td class="num">${t?fmt(t):'Singles'}</td><td class="num">${fmtSet(b)}</td><td>${esc(b?b.speed:'')||'–'}</td><td>${esc(b?b.trap:'')||'–'}</td></tr>`}
   h+=`</tbody></table></div>`;
   const rate=(m,label)=>`<label class="f">${label}<div class="rate" role="group" aria-label="${label}">${[1,2,3,4,5].map(n=>`<button id="rt-${m}-${n}" data-rate="${m}" data-n="${n}" aria-pressed="${wl[m]===n}">${n}</button>`).join('')}</div></label>`;
   h+=`<div class="card"><div class="grid2"><label class="f" for="bw-${w}">Bodyweight (kg)<input type="text" inputmode="decimal" id="bw-${w}" data-wf="bw" value="${esc(wl.bw)}" placeholder="e.g. 106.5"></label>${rate('sleep','Sleep')}${rate('appetite','Appetite')}${rate('motivation','Motivation')}</div>
@@ -518,9 +531,9 @@ function renderBlock(){
   let h=`<div class="head"><div class="eyebrow">Block started Mon 5 Oct 2026 · Max estimate week 14–20 Dec</div><h2>11-week overview</h2></div>`;
   const al=recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Pull the next deload forward.</div>`;
   h+=`<div class="card tbl"><table><thead><tr><th>Wk</th><th>Dates</th><th>Phase</th><th>Scheme</th><th class="num">Squat</th><th class="num">Bench</th><th class="num">Dead</th><th>Done</th></tr></thead><tbody>`;
-  for(let w=1;w<=11;w++){const k=WK[w],p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
-    const cell=l=>{const t=topLoad(w,o[l[0]]);const b=bestSet(w,l);return `${t?fmt(t):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
-    h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${k.n} ${k.label}</span></td><td>${scheme(w)}</td><td class="num">${cell('squat')}</td><td class="num">${cell('bench')}</td><td class="num">${cell('dead')}</td><td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
+  for(let w=1;w<=B.weeks;w++){const k=B.wk(w),p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
+    const cell=l=>{const lt=liftTarget(w,l);const t=lt&&lt.kg;const b=bestSet(w,l);return `${t?fmt(t):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
+    h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${k.n} ${k.label}</span></td><td>${B.scheme(w)}</td><td class="num">${cell('squat')}</td><td class="num">${cell('bench')}</td><td class="num">${cell('dead')}</td><td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
   h+=`</tbody></table></div><p class="note">Top-set targets, with your heaviest ticked set underneath.</p>`;
   h+=`<div class="card"><h3>1RM inputs</h3><p class="note" style="margin-bottom:10px">Every load in the block is calculated from these (TM = 90%). Rounded to 2.5 kg. None are tested maxes.</p><div class="grid2">
     ${['s','b','d'].map(l=>`<label class="f" for="orm-${l}">${{s:'Squat',b:'Bench Press',d:'Deadlift'}[l]} 1RM (kg)<input type="text" inputmode="decimal" id="orm-${l}" data-orm="${l}" value="${fmt(o[l])}"></label>`).join('')}
@@ -586,7 +599,7 @@ app.addEventListener('click',e=>{
   if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
   if(t.dataset.act==='set'){const row=t.closest('.row');const exId=row.dataset.ex,si=+row.dataset.si;const s=getSess(w,d,true);
     const cur=((s.sets||{})[exId]||{})[si]||{};const a={done:!cur.done};
-    if(a.done){const ex=buildDay(w,d,orm()).items.find(x=>x.id===exId);const st=ex.sets[si];
+    if(a.done){const ex=dayOf(w,d).items.find(x=>x.id===exId);const st=ex.sets[si];
       if(!cur.w&&typeof st.w==='number')a.w=fmt(st.w);if(!cur.r&&typeof st.r==='number')a.r=String(st.r)}
     patchSess(w,d,{sets:{[exId]:{[si]:a}}});render();return}
   if(t.dataset.act==='sessdone'||t.dataset.act==='restdone'){const s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render();return}
