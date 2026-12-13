@@ -47,13 +47,19 @@ Decisions already made by the user — do not reopen them:
   ```
   Session IDs: `w{1..11}-{mon|tue|wed|thu|fri|sat|sun}`. At most 77 session docs plus 11 week docs plus 1 settings doc.
   ```
-  users/{uid}/programs/{programId}   later blocks; shape documented above validateProgram() in index.html
-  users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those blocks
+  users/{uid}/programs/{programId}   plans; version 2 format documented above validatePlanV2() in program.js
+  users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those plans
+  users/{uid}/program_history/{programId}~{savedAt}   replaced versions {programId, savedAt, program}
+  users/{uid}/settings/migration     { hlmLogs: true } once the HLM logs are copied to hlm~ IDs
   ```
-  The HLM block is built in (`HLM` object) and keeps its unprefixed IDs. Views read the selected block through `B`.
-  `programs/hlm` is an editable copy of the HLM block (so Claude can change it). The app creates it once, in a
-  create-only transaction, from `hlmProgram()` (samples `buildDay`), after `hlmDifferences()` finds no difference for
-  1RMs 50–300 kg. When it is valid it replaces the built-in block; when missing or invalid the built-in block is used.
+  Every view reads the selected block through `B`, built by `planBlock()` from a version 2 plan only.
+  Version 1 programs are upgraded on read (`upgradeV1`, 1RM inputs from settings/main).
+  `programs/hlm` is the HLM block as a version 2 plan: rules, warnings and open items are its `sections`, the 1RMs its `refs`.
+  `ensureHLMPlan()` creates it once from `hlmProgram()` (samples `buildDay`, checked by `hlmDifferences()` for 1RMs 50–300 kg),
+  or upgrades a version 1 copy after archiving it to program_history. When missing or invalid, the built-in block is used.
+  HLM logs started at unprefixed IDs (w4-mon, w4). `migrateHLMLogs()` copies them to hlm~ IDs (fill-only, bar speed and trap
+  into `extra`), checks the copy against the server, then sets settings/migration; only then does the app read hlm~ IDs.
+  The originals are never changed or deleted. It runs once per sign-in, so sets logged since by an old app version are added.
   A program that fails `validateProgram()` is skipped and listed on the Block tab.
 - **Writes** go through `patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document, then calls
   `setDoc(ref, fragment, {merge: true})` with **only the changed fields**. That way two devices editing different sets of

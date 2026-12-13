@@ -157,7 +157,7 @@ body{margin:0}
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp,runTransaction,getDocsFromServer} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {firebaseConfig} from "./config.js";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
@@ -242,7 +242,8 @@ const WARMUP=['10 min LISS (HR 110–130)','5–7 min dynamic stretching','Barbe
 // loads, units, rounding, reference values, logged fields, check-in fields and chart series all come from there.
 // Version 1 programs and the built-in HLM block are upgraded to version 2 on read (upgradeV1); their percent loads
 // use the 1RM inputs in settings/main.
-// The HLM block keeps its unprefixed document IDs (w4-mon, w4) so data logged before blocks existed still lines up.
+// Logs use document IDs "{blockId}~w4-mon" and "{blockId}~w4". The HLM block's logs started at unprefixed IDs (w4-mon, w4);
+// the app reads those until migrateHLMLogs has copied them to hlm~ IDs and checked the copy.
 const HLM_ID=HLM_SPAN.id;
 let B=null;
 function todayIn(b){const t=new Date();t.setHours(0,0,0,0);const diff=Math.floor((t-b.start)/864e5);return {w:Math.floor(diff/7)+1,d:((diff%7)+7)%7}}
@@ -259,7 +260,7 @@ function planBlock(id,plan,source){
     if(Number.isInteger(m.n))k.n=m.n;return k};
   const items=Object.values(plan.days).flatMap(d=>d.type==='train'?d.items:[]);
   const has=f=>items.some(it=>(it.fields||DEFAULT_FIELDS).includes(f));
-  return {id,name:plan.name,prefix:id===HLM_ID?'':id+'~',start:parseDate(plan.start),weeks:plan.weeks,plan,source,
+  return {id,name:plan.name,prefix:id===HLM_ID&&!S.migration.hlmLogs?'':id+'~',start:parseDate(plan.start),weeks:plan.weeks,plan,source,
     units:plan.units,distanceUnit:plan.distanceUnit||'km',series:trackSeries(plan),checkin:plan.checkin||[],
     has:{volume:has('load')&&has('reps'),distance:has('distance'),time:has('time')},
     wk:meta,rule:w=>meta(w).rule,scheme:w=>meta(w).scheme,warmup:day=>day.warmup||plan.warmup||[],
@@ -273,12 +274,43 @@ function planBlock(id,plan,source){
 // The built-in HLM block, as a version 1 program. Built once: it does not depend on the 1RM inputs.
 let hlmBase=null;
 const hlmBuiltIn=()=>hlmBase||(hlmBase=hlmProgram());
-const builtinBlock=()=>planBlock(HLM_ID,upgradeV1(hlmBuiltIn(),orm()),'builtin');
+const builtinBlock=()=>planBlock(HLM_ID,hlmPlan(hlmBuiltIn(),orm()),'builtin');
+// The HLM block's rules, warnings and protocols, carried by its plan as sections. Each item's first line is the rule;
+// any further lines are shown smaller underneath.
+const HLM_SECTIONS=[
+  {title:'Training rules',items:['Double overhand + straps on all deadlift variations. No mixed grip, ever.\nLeft trap injury history. Also eliminates bicep tear risk.',
+    'No front squats. Low bar competition squat or the prescribed tempo variation only.\nRemoved permanently.',
+    'Wrist wraps ON for all warm-ups and work sets of bench and overhead press.\nResolved the wrist tightness on bench.',
+    'Left lat pre-activation before every pressing session – 2 × 15 light, left only.\nDocumented left lat recruitment deficit.',
+    'One top set weight only – never repeat the top weight within a session.\nRepeatedly violated, with documented recovery costs.',
+    'No off-script sets. No extra volume, no pump work, no random exercises.\nThis block has no AMRAPs by design.',
+    'No AMRAPs. Stop at the prescribed rep count.\nProtects the next HLM session.',
+    'Lateral raises RPE 6, once weekly, unilateral with the left side setting reps.\nTrap flared three times, twice traced to laterals.',
+    'Overhead press seated if the trap shows anything at all.\nStanding OHP has flared it once.',
+    'Week 4 and Week 10 deloads are non-negotiable.\nOnly two scheduled unloads in the block.',
+    '3,000–3,200 kcal daily, 215–235 g protein.\nPreviously identified as eating in a large unintended deficit.',
+    'Eat before training.']},
+  {title:'Mandatory warm-up · every session',items:['10 min LISS, heart rate 110–130','5–7 min dynamic stretching: leg swings, arm circles, torso twists, hip openers, world\'s greatest stretch',
+    'Barbell ramp: empty bar ×12–15, 30% ×8, 50% ×5, 75% ×3','Left lat pre-activation: 2 × 15 light, left arm only (pressing days)']},
+  {title:'Loads and TM correction after Week 1',items:['Every load is calculated from the 1RM inputs in Block → Reference values (TM = 90%), rounded to 2.5 kg.\nNone of the inputs are tested maxes.',
+    'RPE 6 or below, bar fast\nRaise Squat/Deadlift 1RM by 10 kg and Bench by 5 kg.','RPE 7–8, hard but clean\nNumbers are correct. Change nothing.',
+    'RPE 9, slow grind\nDrop the relevant 1RM by 5 kg and repeat the week.']},
+  {title:'Structural warnings',items:['Week 10 deload added on reset (4 Oct). Weeks 5–9 are still five consecutive loading weeks of rising intensity.',
+    'Recovery markers: 1 = poor, 5 = great. If two or more of them drop for two consecutive weeks, pull the next deload forward.',
+    'No peak in this block. Week 11 singles are capped at RPE 9, so the estimate reads a few percent below a peaked max.',
+    'Week 6 (2 reps) is followed by Week 7 (3 reps at a heavier load). Expect Week 7 to feel disproportionately hard.',
+    'Bench drops from three weekly exposures to two.']},
+  {title:'Open items',items:['Left trap recurs during walking, not only under load (reported 23 Aug). Book a sports physiotherapist and lead with the walking detail.',
+    'Squat 1RM not re-examined: history shows 165–168 estimated with 150 × 1 proven. If squat feels light, report the RPE.',
+    'All three 1RMs lowered ~5% on reset (4 Oct) to 142.5 / 120 / 205.','Last recorded bodyweight 106.5 kg – log it weekly in Week log.',
+    'Confirm the ketorolac course is finished before heavy loading resumes.']}];
+// A version 1 HLM program as a version 2 plan, with the HLM sections ahead of any notes it had.
+function hlmPlan(prog,o){const p=upgradeV1(prog,o);p.sections=HLM_SECTIONS.concat(p.sections||[]);return p}
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else list.push(p.version===2?planBlock(id,p,'plan'):planBlock(id,upgradeV1(p,orm()),'v1'))}
+    else list.push(p.version===2?planBlock(id,p,'plan'):planBlock(id,id===HLM_ID?hlmPlan(p,orm()):upgradeV1(p,orm()),'v1'))}
   // The built-in HLM block is the fallback whenever there is no valid programs/hlm document.
   if(!list.some(b=>b.id===HLM_ID))list.push(builtinBlock());
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
@@ -331,17 +363,60 @@ function hlmDifferences(prog){
     for(let w=1;w<=HLM_SPAN.weeks;w++)for(let d=0;d<7;d++)
       if(JSON.stringify(blockShape(bv,w,d))!==JSON.stringify(builtinShape(w,d,o))){out.push(`w${w}-${DAYID[d]} differs at 1RM ${v}`);break}}
   return out}
-// Creates users/{uid}/programs/hlm once, so Claude can edit the HLM block. Logs are not touched: HLM keeps its log IDs.
-// The transaction reads from the server, so a device with a stale or empty cache can never overwrite an edited copy;
-// offline it fails and the next load tries again. Until the document exists the built-in block is used.
-let hlmCopyTried=false;
-async function ensureEditableHLM(){
-  if(hlmCopyTried||!uid||S.programs[HLM_ID])return;hlmCopyTried=true;
-  const prog=hlmBuiltIn();const problems=validateProgram(HLM_ID,prog).concat(hlmDifferences(prog));
-  if(problems.length){console.warn('Editable HLM copy not created:',problems);return}
+// Makes users/{uid}/programs/hlm a version 2 plan, once: creates it from the built-in block, or upgrades a version 1 copy
+// (which Claude may have edited) after archiving it in program_history, where the MCP server's version tools find it.
+// The transaction reads from the server, so a device with a stale or empty cache can never overwrite a newer document;
+// offline it fails and the next load tries again. An invalid document is left alone: the Block tab reports it.
+let hlmPlanTried=false;
+async function ensureHLMPlan(){
+  const cur=S.programs[HLM_ID];
+  if(hlmPlanTried||!uid||(cur&&(cur.version===2||validateProgram(HLM_ID,cur).length)))return;hlmPlanTried=true;
+  if(!cur){const problems=validateProgram(HLM_ID,hlmBuiltIn()).concat(hlmDifferences(hlmBuiltIn()));
+    if(problems.length){console.warn('HLM plan not created:',problems);return}}
   const ref=doc(fs,'users',uid,'programs',HLM_ID);
-  try{await runTransaction(fs,async tx=>{const cur=await tx.get(ref);if(cur.exists())return;tx.set(ref,Object.assign({},prog,{updatedAt:serverTimestamp()}))})}
-  catch(e){hlmCopyTried=false;console.warn('Editable HLM copy not created yet:',e.code||e.message)}}
+  try{await runTransaction(fs,async tx=>{const snap=await tx.get(ref),st=await tx.get(doc(fs,'users',uid,'settings','main'));
+    const old=snap.exists()?clean(snap.data()):null;
+    if(old&&(old.version===2||validateProgram(HLM_ID,old).length))return;
+    const plan=hlmPlan(old||hlmBuiltIn(),ormFrom(st.exists()?st.data():{}));const e=validateProgram(HLM_ID,plan);if(e.length){console.warn('HLM plan not valid:',e);return}
+    if(old){const savedAt=new Date().toISOString();tx.set(doc(fs,'users',uid,'program_history',HLM_ID+'~'+savedAt),{programId:HLM_ID,savedAt,program:old})}
+    tx.set(ref,Object.assign(plan,{updatedAt:serverTimestamp()}))})}
+  catch(e){hlmPlanTried=false;console.warn('HLM plan not saved yet:',e.code||e.message)}}
+// Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
+// copy against the server, then records settings/migration {hlmLogs:true}, which switches the app to the copies.
+// The originals are never changed or deleted: they stay as a backup. Bar speed and trap notes move into extra.
+// The copy only adds fields the copy lacks, so it is safe to repeat. It runs on every load, which also picks up
+// sets logged since by a device still running the old app. A value that device changed is not copied over a newer one.
+const LEGACY_LOG=/^w\d+(-(mon|tue|wed|thu|fri|sat|sun))?$/;
+function legacyToStandard(col,d){if(col!=='sessions')return d;const x=Object.assign({},d),extra={};
+  for(const f of ['speed','trap'])if(isObj(x[f])){for(const [ex,v] of Object.entries(x[f]))(extra[ex]=extra[ex]||{})[f]=v;delete x[f]}
+  if(Object.keys(extra).length)x.extra=merge(extra,x.extra||{});
+  return x}
+// The fields of src that dst does not have, as a fragment for a merge write.
+function missingIn(src,dst){const out={};
+  for(const k in src){const v=src[k],t=isObj(dst)?dst[k]:undefined;
+    if(isObj(v)){const m=missingIn(v,t);if(Object.keys(m).length)out[k]=m}else if(t===undefined)out[k]=v}
+  return out}
+async function hlmLogGaps(){
+  const cols=['sessions','weeks'],gaps=[];
+  const snaps=await Promise.all(cols.map(c=>getDocsFromServer(collection(fs,'users',uid,c))));
+  snaps.forEach((snap,i)=>{const all=Object.fromEntries(snap.docs.map(d=>[d.id,clean(d.data())]));
+    for(const [id,d] of Object.entries(all))if(LEGACY_LOG.test(id)){const m=missingIn(legacyToStandard(cols[i],d),all[HLM_ID+'~'+id]);
+      if(Object.keys(m).length)gaps.push({col:cols[i],id:HLM_ID+'~'+id,frag:m})}});
+  return gaps}
+// Once per sign-in: the check reads every session and week document from the server.
+let migrating=false,hlmLogsChecked=false;
+async function migrateHLMLogs(){
+  if(migrating||hlmLogsChecked||!uid)return;migrating=true;
+  try{
+    const gaps=await hlmLogGaps();
+    if(gaps.length){const b=writeBatch(fs);for(const g of gaps)b.set(doc(fs,'users',uid,g.col,g.id),Object.assign({},g.frag,{updatedAt:serverTimestamp()}),{merge:true});await b.commit()}
+    const left=await hlmLogGaps();
+    // An incomplete copy is retried at the next sign-in or reload, not on every snapshot.
+    if(left.length){hlmLogsChecked=true;console.warn('HLM log copy incomplete, still reading the originals:',left.map(g=>g.id));return}
+    if(!S.migration.hlmLogs)await setDoc(doc(fs,'users',uid,'settings','migration'),{hlmLogs:true,at:serverTimestamp()},{merge:true});
+    hlmLogsChecked=true;
+  }catch(e){console.warn('HLM log copy not finished yet:',e.code||e.message)}
+  finally{migrating=false}}
 // The chosen block, else the one running today, else the last one already started, else the first.
 function pickBlock(list){
   const chosen=list.find(b=>b.id===S.view.block);if(chosen)return chosen;
@@ -362,7 +437,7 @@ function seriesTarget(w,name){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.t
   return null}
 
 // ---------- State ----------
-const S={sessions:{},weeks:{},programs:{},settings:{s:142.5,b:120,d:205},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
+const S={sessions:{},weeks:{},programs:{},settings:{s:142.5,b:120,d:205},migration:{},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
 B=builtinBlock();
 let TODAY=todayIn(B);
 if(TODAY.w>=1&&TODAY.w<=B.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else if(TODAY.w>B.weeks){S.view.week=B.weeks}
@@ -381,6 +456,7 @@ function weekKey(w){return B.prefix+'w'+w}
 function getSess(w,d,create){const k=sessKey(w,d);if(!S.sessions[k]&&create)S.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return S.sessions[k]}
 function getWeek(w,create){const k=weekKey(w);if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
 function orm(){return S.settings}
+const ormFrom=d=>({s:+d.s||142.5,b:+d.b||120,d:+d.d||205});
 function merge(t,s){for(const k in s){if(isObj(s[k])){if(!isObj(t[k]))t[k]={};merge(t[k],s[k])}else t[k]=s[k]}return t}
 
 // Apply a fragment locally and queue a merge-write of ONLY that fragment.
@@ -407,18 +483,20 @@ let pendingRender=false;
 function requestRender(){const a=document.activeElement;if(a&&$('app').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const a=document.activeElement;if(!(a&&$('app').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=false;render()}}},50));
 
-let unsubs=[];
+let unsubs=[];const loaded=new Set();
 function clean(d){const x=Object.assign({},d);delete x.updatedAt;return JSON.parse(JSON.stringify(x))}
 function subscribe(){
-  unsubs.forEach(u=>u());unsubs=[];
+  unsubs.forEach(u=>u());unsubs=[];loaded.clear();
   for(const col of ['sessions','weeks','settings','programs']){
     unsubs.push(onSnapshot(collection(fs,'users',uid,col),{includeMetadataChanges:false},snap=>{
       for(const ch of snap.docChanges()){const id=ch.doc.id,k=col+'/'+id;if(pending[k])continue;
         if(ch.type==='removed'){if(col!=='settings')delete S[col][id];continue}
         const d=clean(ch.doc.data());
-        if(col==='settings'){if(id==='main')S.settings={s:+d.s||142.5,b:+d.b||120,d:+d.d||205}}else S[col][id]=d}
+        if(col==='settings'){if(id==='main')S.settings=ormFrom(d);else if(id==='migration')S.migration=d}else S[col][id]=d}
       if(!snap.metadata.fromCache&&!inflight&&!Object.keys(pending).length)setSync('Synced');
-      if(col==='programs')ensureEditableHLM();
+      // Both HLM upgrades read what they depend on from the server, so the first snapshots (cached or not) are enough.
+      loaded.add(col);
+      if(loaded.size===4){ensureHLMPlan();migrateHLMLogs()}
       requestRender();
     },e=>{setSync('Sync error – '+(e.code||'reload'));console.warn(e)}));
   }
@@ -430,7 +508,7 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName}:null;uid=u?u.uid:null;
-    S.sessions={};S.weeks={};S.programs={};S.settings={s:142.5,b:120,d:205};
+    S.sessions={};S.weeks={};S.programs={};S.settings={s:142.5,b:120,d:205};S.migration={};hlmPlanTried=false;hlmLogsChecked=false;
     if(u){setSync('Syncing…');subscribe()}else{unsubs.forEach(x=>x());unsubs=[];setSync('Signed out')}
     S.authReady=true;render();
   });
@@ -579,9 +657,6 @@ function renderCompare(){
   h+=`</tbody></table></div>`;
   return h}
 function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
-function recoveryAlert(){const M=['sleep','appetite','motivation'];const drops=[];
-  for(let w=2;w<=B.weeks;w++){const a=getWeek(w-1),b=getWeek(w);if(!a||!b){drops[w]=0;continue}let n=0;for(const m of M){if(a[m]&&b[m]&&b[m]<a[m])n++}drops[w]=n}
-  for(let w=3;w<=B.weeks;w++){if(drops[w]>=2&&drops[w-1]>=2)return w}return null}
 
 // ---------- Render ----------
 function renderBlockHeader(list){
@@ -680,7 +755,7 @@ function estimateCard(w,ref,ex){const b=bestFor(w,e=>e.estimate===ref),r=(B.plan
   return `<div class="card"><div class="eyebrow">Max estimate · ${esc(ex.track||r.name||ref)}</div><p style="margin:6px 0 0">${b?`Heaviest single ${fmtSet(b)} → <strong>${est?fmt(est)+' '+B.units+' est. max':`needs RPE ${Math.min(...rpes)}–${Math.max(...rpes)}`}</strong>${diff!=null?` <span class="muted">(${diff>=0?'+':''}${fmt(diff)} vs current input)</span>`:''}`:'Tick your singles with their RPE and the estimate appears here.'}</p></div>`}
 
 function renderWeekLog(w){
-  const k=B.wk(w),wl=getWeek(w)||{},isHLM=B.id===HLM_ID;
+  const k=B.wk(w),wl=getWeek(w)||{};
   let h=`<div class="head ph-${k.ph}"><div class="eyebrow">${weekRange(w)}<span class="chip">${esc(phaseLabel(k))}</span></div><h2>Week ${w} log</h2>${B.series.length?'<p class="rule">Main lifts fill in from the heaviest ticked set of each session.</p>':''}</div>`;
   h+=renderProgress(w);
   const rows=B.series.map(n=>({n,t:seriesTarget(w,n)})).filter(x=>x.t);
@@ -696,33 +771,27 @@ function renderWeekLog(w){
   const text=c=>`<label class="f" for="ck-${esc(c.id)}-${w}" style="margin-top:10px">${esc(c.label)}<textarea id="ck-${esc(c.id)}-${w}" data-wf="${esc(c.id)}">${esc(wl[c.id])}</textarea></label>`;
   if(B.checkin.length){const top=B.checkin.filter(c=>c.type!=='text');
     h+=`<div class="card">${top.length?`<div class="grid2">${top.map(c=>c.type==='scale'?rate(c):num(c)).join('')}</div>`:''}
-    ${isHLM?'<p class="note" style="margin-top:8px">1 = poor, 5 = great. If two or more markers drop for two consecutive weeks, pull the next deload forward.</p>':''}
     ${B.checkin.filter(c=>c.type==='text').map(text).join('')}</div>`}
-  const al=isHLM&&recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Per the program: pull the next deload forward.</div>`;
-  if(w===1&&isHLM)h+=renderTMProtocol();
   return h;
 }
-function renderTMProtocol(){return `<div class="card"><h3>TM correction after Week 1</h3><ol class="ol"><li>RPE 6 or below, bar fast<span>Raise Squat/Deadlift 1RM by 10 kg and Bench by 5 kg in Block → 1RM inputs.</span></li><li>RPE 7–8, hard but clean<span>Numbers are correct. Change nothing.</span></li><li>RPE 9, slow grind<span>Drop the relevant 1RM by 5 kg and repeat the week.</span></li></ol></div>`}
 // Every exercise in the plan with its week number.
 function planItems(){const out=[];for(const [k,d] of Object.entries(B.plan.days)){const w=+/^w(\d+)/.exec(k)[1];if(d.type==='train')for(const it of d.items)out.push({w,it})}return out}
 
 function renderBlock(){
-  const o=orm(),plan=B.plan,refs=plan.refs||{};
-  const isHLM=B.id===HLM_ID;const {bad}=allBlocks();
+  const plan=B.plan,refs=plan.refs||{};
+  const {bad}=allBlocks();
   let h=`<div class="head"><div class="eyebrow">${esc(B.name)} · starts Mon ${dstr(B.start)} ${B.start.getFullYear()}</div><h2>${B.weeks}-week overview</h2></div>`;
   for(const x of bad)h+=`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
-  for(const sec of plan.sections||[])h+=`<div class="card"><h3>${esc(sec.title)}</h3><ul class="ol">${sec.items.map(t=>`<li style="white-space:pre-wrap">${esc(t)}</li>`).join('')}</ul></div>`;
-  const al=isHLM&&recoveryAlert();if(al)h+=`<div class="alert">Recovery markers dropped in weeks ${al-1} and ${al}. Pull the next deload forward.</div>`;
   h+=`<div class="card tbl"><table><thead><tr><th>Wk</th><th>Dates</th><th>Phase</th><th>Scheme</th>${B.series.map(n=>`<th class="num">${esc(n)}</th>`).join('')}<th>Done</th></tr></thead><tbody>`;
   for(let w=1;w<=B.weeks;w++){const k=B.wk(w),p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
     const cell=n=>{const lt=seriesTarget(w,n);if(!lt)return '–';const b=bestSet(w,n);return `${lt.load!=null?fmt(lt.load):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
     h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${esc(k.n!=null?k.n+' '+k.label:k.label)}</span></td><td>${esc(B.scheme(w))}</td>${B.series.map(n=>`<td class="num">${cell(n)}</td>`).join('')}<td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
   h+=`</tbody></table></div>${B.series.length?'<p class="note">Top-set targets, with your heaviest ticked set underneath.</p>':''}`;
   const refList=Object.entries(refs);
-  if(refList.length){const step=`Rounded to ${fmt(plan.rounding)} ${B.units}.`;
-    h+=`<div class="card"><h3>${isHLM?'1RM inputs':'Reference values'}</h3><p class="note" style="margin-bottom:10px">${isHLM?'Every load in the block is calculated from these (TM = 90%). Rounded to 2.5 kg. None are tested maxes.':'Percentage loads in this program are calculated from these. '+step}</p><div class="grid2">
+  if(refList.length){
+    h+=`<div class="card"><h3>Reference values</h3><p class="note" style="margin-bottom:10px">Percentage loads in this plan are calculated from these. Rounded to ${fmt(plan.rounding)} ${B.units}.</p><div class="grid2">
     ${refList.map(([id,r])=>`<label class="f" for="ref-${esc(id)}">${esc(r.name)} (${B.units})<input type="text" inputmode="decimal" id="ref-${esc(id)}" data-ref="${esc(id)}" value="${r.value==null?'':fmt(r.value)}"></label>`).join('')}
-    </div>${isHLM?`<p class="note" style="margin-top:8px">TM: Squat ${fmt(o.s*TMF)} · Bench ${fmt(o.b*TMF)} · Deadlift ${fmt(o.d*TMF)}</p>`:''}</div>`}
+    </div></div>`}
   // max estimate
   const est=planItems().filter(x=>x.it.estimate);
   if(est.length){const weeks=[...new Set(est.map(x=>x.w))].sort((a,b)=>a-b);
@@ -731,16 +800,9 @@ function renderBlock(){
       let b=null;for(const w of weeks){const x=bestFor(w,e=>e.estimate===ref);if(x&&(!b||x.w>b.w))b=x}
       const e=b&&b.rpe!==''?estimateMax(b.w,b.rpe,plan):null,v=refs[ref].value,ch=e!=null&&typeof v==='number'?e-v:null;
       h+=`<tr><td>${esc(est.find(x=>x.it.estimate===ref).it.track||refs[ref].name)}</td><td class="num">${fmtSet(b)}</td><td class="num">${e?fmt(e):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
-    h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a[0]-b[0]).map(([r,f])=>`${r} = ${fmt(+(f*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the ${isHLM?'1RM inputs':'reference values'} for the next block.</p></div>`}
-  if(isHLM)h+=renderTMProtocol();
+    h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a[0]-b[0]).map(([r,f])=>`${r} = ${fmt(+(f*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the reference values for the next block.</p></div>`}
   h+=renderUpload();
   h+=`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
-  if(isHLM)h+=`<div class="card"><h3>Structural warnings</h3><ul class="ol">
-   <li>Week 10 deload added on reset (4 Oct). Weeks 5–9 are still five consecutive loading weeks of rising intensity.</li>
-   <li>If two or more recovery markers (sleep, mood, motivation) drop for two consecutive weeks, pull the next deload forward.</li>
-   <li>No peak in this block. Week 11 singles are capped at RPE 9, so the estimate reads a few percent below a peaked max.</li>
-   <li>Week 6 (2 reps) is followed by Week 7 (3 reps at a heavier load). Expect Week 7 to feel disproportionately hard.</li>
-   <li>Bench drops from three weekly exposures to two.</li></ul></div>`;
   return h;
 }
 // Parse and check an upload in progress. Nothing is written until the lifter presses Save.
@@ -776,13 +838,12 @@ function renderGate(){
   if(!S.authReady)return `<div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
   return `<div class="head"><div class="eyebrow">11-week HLM block · from 5 Oct 2026</div><h2>Sign in to load your logs</h2></div><div class="card restcard"><p>Your training log is private to your Google account and syncs across devices.</p><button class="btn" id="signin">Sign in with Google</button></div>`;
 }
-function renderRules(){
-  const R=[['Double overhand + straps on all deadlift variations. No mixed grip, ever.','Left trap injury history. Also eliminates bicep tear risk.'],['No front squats. Low bar competition squat or the prescribed tempo variation only.','Removed permanently.'],['Wrist wraps ON for all warm-ups and work sets of bench and overhead press.','Resolved the wrist tightness on bench.'],['Left lat pre-activation before every pressing session – 2 × 15 light, left only.','Documented left lat recruitment deficit.'],['One top set weight only – never repeat the top weight within a session.','Repeatedly violated, with documented recovery costs.'],['No off-script sets. No extra volume, no pump work, no random exercises.','This block has no AMRAPs by design.'],['No AMRAPs. Stop at the prescribed rep count.','Protects the next HLM session.'],['Lateral raises RPE 6, once weekly, unilateral with the left side setting reps.','Trap flared three times, twice traced to laterals.'],['Overhead press seated if the trap shows anything at all.','Standing OHP has flared it once.'],['Week 4 and Week 10 deloads are non-negotiable.','Only two scheduled unloads in the block.'],['3,000–3,200 kcal daily, 215–235 g protein.','Previously identified as eating in a large unintended deficit.'],['Eat before training.','']];
-  return `<div class="head"><div class="eyebrow">Permanent</div><h2>Training rules</h2></div>
-  <div class="card"><ol class="ol">${R.map(r=>`<li>${esc(r[0])}${r[1]?`<span>${esc(r[1])}</span>`:''}</li>`).join('')}</ol></div>
-  <div class="card"><h3>Mandatory warm-up · every session</h3><ul class="ol"><li>10 min LISS, heart rate 110–130</li><li>5–7 min dynamic stretching: leg swings, arm circles, torso twists, hip openers, world's greatest stretch</li><li>Barbell ramp: empty bar ×12–15, 30% ×8, 50% ×5, 75% ×3</li><li>Left lat pre-activation: 2 × 15 light, left arm only (pressing days)</li></ul></div>
-  <div class="card"><h3>Open items</h3><ul class="ol"><li>Left trap recurs during walking, not only under load (reported 23 Aug). Book a sports physiotherapist and lead with the walking detail.</li><li>Squat 1RM not re-examined: history shows 165–168 estimated with 150 × 1 proven. If squat feels light, report the RPE.</li><li>All three 1RMs lowered ~5% on reset (4 Oct) to 142.5 / 120 / 205.</li><li>Last recorded bodyweight 106.5 kg – log it weekly in Week log.</li><li>Confirm the ketorolac course is finished before heavy loading resumes.</li></ul></div>`;
-}
+// The plan's rules and notes. An item's first line is the rule; further lines are shown smaller underneath.
+function renderRules(){const secs=B.plan.sections||[];
+  let h=`<div class="head"><div class="eyebrow">${esc(B.name)}</div><h2>Rules and notes</h2></div>`;
+  if(!secs.length)return h+`<div class="card"><p class="muted" style="margin:0">This plan has no rules or notes.</p></div>`;
+  return h+secs.map(sec=>`<div class="card"><h3>${esc(sec.title)}</h3><ol class="ol">${sec.items.map(t=>{const [first,...rest]=t.split('\n');
+    return `<li>${esc(first)}${rest.length?`<span>${esc(rest.join(' '))}</span>`:''}</li>`}).join('')}</ol></div>`).join('')}
 
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}

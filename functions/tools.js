@@ -7,12 +7,15 @@ const DEFAULT_1RM = {s: 142.5, b: 120, d: 205};
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = message => ({isError: true, content: [{type: 'text', text: message}]});
 
-// Logs of one block: HLM uses unprefixed IDs (w4-mon), other blocks use "{programId}~w4-mon". The prefix is removed.
+// Logs of one block, at "{blockId}~w4-mon" and "{blockId}~w4". The prefix is removed.
+// The HLM block's logs started at unprefixed IDs (w4-mon); the app copies them to hlm~ IDs and keeps the originals
+// as a backup, so for HLM the copies are used once any exist.
 function logsOf(blockId, docs, week) {
   const out = {};
+  const legacy = blockId === HLM_SPAN.id && !Object.keys(docs).some(id => id.startsWith(blockId + '~'));
   for (const [id, value] of Object.entries(docs)) {
     let key;
-    if (blockId === HLM_SPAN.id) { if (id.includes('~')) continue; key = id; }
+    if (legacy) { if (id.includes('~')) continue; key = id; }
     else { if (!id.startsWith(blockId + '~')) continue; key = id.slice(blockId.length + 1); }
     if (week != null && key !== 'w' + week && !key.startsWith('w' + week + '-')) continue;
     out[key] = value;
@@ -71,7 +74,8 @@ export function createMcpServer({uid, data, now}) {
   server.registerTool('get_logs', {
     title: 'Get training logs',
     description: 'Returns what was logged for one block: per-session documents keyed like "w4-mon" '
-      + '(sets: {exerciseId: {setIndex: {w: kg, r: reps, rpe, done}}}, speed, trap, notes, done) '
+      + '(sets: {exerciseId: {setIndex: {w: load, r: reps, rpe, time, dist, done}}}, extra: {exerciseId: {fieldId: value}}, notes, done; '
+      + 'older HLM sessions keep bar speed and trap notes at speed and trap) '
       + 'and per-week documents keyed like "w4" (bw: bodyweight kg, sleep/appetite/motivation 1-5, note). Optionally one week only.',
     inputSchema: {
       block_id: z.string().describe('Block id from list_blocks, e.g. "hlm"'),

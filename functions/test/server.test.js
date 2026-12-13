@@ -46,10 +46,13 @@ const fakeData = {
   versions: async (uid, id) => Object.entries(history).filter(([, v]) => v.programId === id).map(([versionId, v]) => ({versionId, savedAt: v.savedAt, name: v.program.name})).sort((a, b) => b.savedAt - a.savedAt),
   version: async (uid, versionId) => structuredClone(history[versionId] ?? null),
   sessions: async () => ({'w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}}, 'w2-mon': {notes: 'ok'},
-    'next-block-20261221~w1-mon': {sets: {bench: {0: {w: '90', r: '5', done: true}}}}}),
+    'next-block-20261221~w1-mon': {sets: {bench: {0: {w: '90', r: '5', done: true}}}}, ...copiedSessions}),
   weeks: async () => ({w1: {bw: '106.5'}, 'next-block-20261221~w1': {bw: '105'}}),
   settings: async () => ({s: 150, b: 120, d: 205}),
 };
+
+// HLM logs the app has copied to hlm~ IDs; empty until a test adds some.
+let copiedSessions = {};
 
 let server, base, clock = Date.UTC(2026, 11, 14), counter = 0;
 before(async () => {
@@ -306,4 +309,14 @@ test('delete_program removes a program and keeps it in history', async () => {
   assert.equal(JSON.parse((await call(client, 'list_program_versions', {id: 'temp-block'})).body).length, 1);
   assert.equal((await call(client, 'delete_program', {id: 'temp-block'})).isError, true);
   await client.close();
+});
+
+test('get_logs for hlm reads the hlm~ copies once the app has made them, not the originals', async () => {
+  const client = await connected();
+  copiedSessions = {'hlm~w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}, extra: {'bench-top': {speed: 'Fast'}}}};
+  try {
+    const logs = JSON.parse((await call(client, 'get_logs', {block_id: 'hlm'})).body);
+    assert.deepEqual(Object.keys(logs.sessions), ['w1-mon']);
+    assert.equal(logs.sessions['w1-mon'].extra['bench-top'].speed, 'Fast');
+  } finally { copiedSessions = {}; await client.close(); }
 });
