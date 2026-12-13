@@ -389,7 +389,7 @@ function renderDay(w,d){
     h+=`<div class="card"><div class="eyebrow">Max estimate · ${LIFTNAME[lift]}</div><p style="margin:6px 0 0">${b?`Heaviest single ${fmtSet(b)} → <strong>${est?fmt(est)+' kg est. 1RM':'needs RPE 7–10'}</strong>${est?` <span class="muted">(${est-orm()[lift[0]]>=0?'+':''}${fmt(est-orm()[lift[0]])} vs current input)</span>`:''}`:'Tick your singles with their RPE and the estimate appears here.'}</p></div>`}
   h+=`<div class="card"><label class="f" for="notes-${w}-${d}">Session notes<textarea id="notes-${w}-${d}" data-f="notes" placeholder="How it went, anything off-script, left trap…">${esc(s.notes)}</textarea></label></div>`;
   const p=dayProgress(w,d);
-  h+=`<div class="flex"><button class="btn ${s.done?'ok':''}" id="sess-done" data-act="sessdone">${s.done?'✓ Session complete':'Mark session complete'}</button><span class="muted small">${p.done}/${p.total} sets ticked</span></div>`;
+  h+=`<div class="flex"><button class="btn ${s.done?'ok':''}" id="sess-done" data-act="sessdone">${s.done?'✓ Session complete':'Mark session complete'}</button><span class="muted small" id="sets-count">${p.done}/${p.total} sets ticked</span></div>`;
   return h;
 }
 
@@ -452,6 +452,20 @@ function renderRules(){
 
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
+// A set ticks itself once kg and reps both hold a value, and unticks when the lifter clears kg or reps.
+// Clearing is the only untick trigger: a set ticked by hand without kg (bodyweight work) must stay ticked while reps are typed.
+// Returns the new done state, or null for no change.
+function autoDone(s,exId,si,key,value){
+  if(key!=='w'&&key!=='r')return null;
+  const cur=((s.sets||{})[exId]||{})[si]||{};const next=Object.assign({},cur,{[key]:value});
+  if(value===''&&cur.done)return false;
+  if(next.w&&next.r&&!cur.done)return true;
+  return null}
+// Reflect a tick change without a full render, so the focused input keeps focus.
+function showSetDone(w,d,row,done){
+  row.classList.toggle('done',done);const chk=row.querySelector('.chk');if(chk)chk.setAttribute('aria-pressed',String(done));
+  const c=$('sets-count');if(c){const p=dayProgress(w,d);c.textContent=`${p.done}/${p.total} sets ticked`}
+  pendingRender=true}
 document.querySelector('header').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.tab){S.view.tab=t.dataset.tab;persistView();render();window.scrollTo(0,0)}
@@ -476,7 +490,9 @@ app.addEventListener('click',e=>{
 });
 app.addEventListener('input',e=>{
   const el=e.target;const {week:w,day:d}=S.view;
-  if(el.dataset.k){const row=el.closest('.row');patchSess(w,d,{sets:{[row.dataset.ex]:{[row.dataset.si]:{[el.dataset.k]:el.value.trim()}}}});return}
+  if(el.dataset.k){const row=el.closest('.row');const exId=row.dataset.ex,si=row.dataset.si;const v=el.value.trim();
+    const frag={[el.dataset.k]:v};const auto=autoDone(getSess(w,d,true),exId,si,el.dataset.k,v);if(auto!==null)frag.done=auto;
+    patchSess(w,d,{sets:{[exId]:{[si]:frag}}});if(auto!==null)showSetDone(w,d,row,auto);return}
   if(el.dataset.f){patchSess(w,d,{[el.dataset.f]:el.value});return}
   if(el.dataset.trap){patchSess(w,d,{trap:{[el.dataset.trap]:el.value}});return}
   if(el.dataset.wf){patchWeek(w,{[el.dataset.wf]:el.value});return}
