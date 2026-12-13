@@ -116,6 +116,10 @@ tr.cur td{background:var(--sunk)}
 .chart .eyebrow{margin-bottom:4px}.chart svg{display:block;width:100%;height:auto}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:2px}
 .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.cmp th:first-child,.cmp td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.cmp td.curw,.cmp th.curw{background:var(--sunk)}
+.cmp th button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:right}
+.cmp td small{display:block;font-size:11px;color:var(--muted)}.cmp td small.up{color:var(--done)}
 .alert{background:var(--warn-bg);color:var(--warn);border-radius:var(--r);padding:12px 14px;font-size:14px;font-weight:500}
 .ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
 .ol li span{display:block;font-size:12.5px;color:var(--muted)}
@@ -138,6 +142,7 @@ body{margin:0}
     <div class="tabs" role="group" aria-label="View">
       <button id="t-train" data-tab="train">Train</button>
       <button id="t-week" data-tab="week">Week log</button>
+      <button id="t-compare" data-tab="compare">Compare</button>
       <button id="t-block" data-tab="block">Block</button>
       <button id="t-rules" data-tab="rules">Rules</button>
     </div>
@@ -401,6 +406,24 @@ function renderProgress(w){
     <div class="chart"><div class="eyebrow">Recovery markers (1–5)</div>${lineChart([{name:'Sleep',color:'var(--accent)',vals:st.map(x=>x.rec.sleep)},{name:'Appetite',color:'var(--done)',vals:st.map(x=>x.rec.appetite)},{name:'Motivation',color:'var(--warn)',vals:st.map(x=>x.rec.motivation)}],w,v=>v,[1,5])}</div>
   </div></div>`;
   return h}
+// All weeks side by side. Each cell shows the change from the previous week that has a value.
+function renderCompare(){
+  const st=[null];for(let i=1;i<=11;i++)st.push(weekStats(i));
+  const wks=[...Array(11)].map((_,i)=>i+1);const cur=w=>TODAY.w===w?' curw':'';
+  const row=(label,get,show,opt={})=>{let h=`<tr><td>${label}</td>`;let last=null;
+    for(const w of wks){const v=get(st[w]);let ch='';
+      if(v!=null&&last!=null&&v!==last&&!opt.noDelta){const d=v-last;ch=`<small class="${d>0&&!opt.neutral?'up':''}">${d>0?'▲ +':'▼ '}${opt.dfmt?opt.dfmt(Math.abs(d)):fmt(+Math.abs(d).toFixed(2))}</small>`}
+      h+=`<td class="num${cur(w)}">${v==null?'–':show(v,st[w])}${ch}</td>`;if(v!=null)last=v}
+    return h+'</tr>'};
+  let h=`<div class="head"><div class="eyebrow">Weeks 1–11</div><h2>Week by week</h2><p class="rule">Each cell shows the change from the last week that has a value. Tap a week to open it.</p></div>`;
+  h+=`<div class="card tbl cmp"><table><thead><tr><th>Metric</th>${wks.map(w=>`<th class="num ph-${WK[w].ph}${cur(w)}"><button data-goto="${w}" style="color:var(--ph)">W${w}<br>${WK[w].label}</button></th>`).join('')}</tr></thead><tbody>`;
+  h+=row('Sets done',x=>x.done?x.pct:null,(v,x)=>`${x.done}/${x.total}<small>${v}%</small>`,{noDelta:1});
+  h+=row('Volume',x=>x.vol||null,v=>fmtVol(v),{dfmt:fmtVol});
+  for(const l of LIFTS)h+=row(LIFTNAME[l]+' top set',x=>x.top[l],v=>fmt(v)+' kg',{dfmt:d=>fmt(d)+' kg'});
+  h+=row('Bodyweight',x=>x.bw,v=>fmt(v)+' kg',{neutral:1,dfmt:d=>fmt(+d.toFixed(1))+' kg'});
+  for(const m of REC)h+=row(m[0].toUpperCase()+m.slice(1),x=>x.rec[m],v=>v+'/5');
+  h+=`</tbody></table></div>`;
+  return h}
 function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
 function recoveryAlert(){const M=['sleep','appetite','motivation'];const drops=[];
   for(let w=2;w<=11;w++){const a=getWeek(w-1),b=getWeek(w);if(!a||!b){drops[w]=0;continue}let n=0;for(const m of M){if(a[m]&&b[m]&&b[m]<a[m])n++}drops[w]=n}
@@ -415,7 +438,7 @@ function render(){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
   let h='';for(let w=1;w<=11;w++){const k=WK[w];h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
-  $('weeks').innerHTML=h;$('weeks').hidden=v.tab==='block'||v.tab==='rules';
+  $('weeks').innerHTML=h;$('weeks').hidden=v.tab==='block'||v.tab==='rules'||v.tab==='compare';
   // days strip
   if(v.tab==='train'){let dh='';for(let d=0;d<7;d++){const day=buildDay(v.week,d,orm());const p=dayProgress(v.week,d);const dt=dateOf(v.week,d);
     const cls=['day',day.type!=='train'?'rest':'',p.done>0?(p.done>=p.total?'full':'has'):'',(TODAY.w===v.week&&TODAY.d===d)?'today':''].join(' ');
@@ -424,6 +447,7 @@ function render(){
   const app=$('app');
   if(v.tab==='train')app.innerHTML=renderDay(v.week,v.day);
   else if(v.tab==='week')app.innerHTML=renderWeekLog(v.week);
+  else if(v.tab==='compare')app.innerHTML=renderCompare();
   else if(v.tab==='block')app.innerHTML=renderBlock();
   else app.innerHTML=renderRules();
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
