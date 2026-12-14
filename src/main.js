@@ -2,17 +2,16 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {MON,dstr,isObj,PHASES,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,
-  DEFAULT_FIELDS,LOG_KEY,upgradeV1,estimateMax} from "../program.js";
+import {MON,dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,upgradeV1} from "../program.js";
 import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
-import {fmt,parseTime,fmtTime,fmtSet} from "./model/format";
 import {newUpload,checkUpload} from "./model/upload";
-import {planBlock,pickBlock as pickBlockIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
-import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
+import {tickFragment} from "./model/train";
+import {planBlock,pickBlock as pickBlockIn} from "./model/block";
+import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {sharedView,rulesView,blockView,emptyView,compareView,weekLogView} from "./views/mount";
+import {sharedView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -32,7 +31,6 @@ let B=null;
 const todayIn=b=>weekDayOf(b.start,today());
 const dayOf=(w,d)=>B.day(w,d);
 // Input id suffix per logged field. load, reps and RPE keep the suffixes the app has always used.
-const FIELD_SUFFIX={load:'w',reps:'r',rpe:'p',time:'t',distance:'d'};
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(D.programs)){const e=validateProgram(id,p);
@@ -70,7 +68,6 @@ const pickBlock=list=>pickBlockIn(list,S.view.block,today());
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
   if(TODAY.w>=1&&TODAY.w<=b.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else{S.view.week=TODAY.w>b.weeks?b.weeks:1;S.view.day=0}}
-const seriesTarget=(w,name)=>seriesTargetIn(B,w,name);
 
 // ---------- State ----------
 // Synced data lives in the store (D is its data); S holds what this page alone knows: who is signed in and what is on screen.
@@ -137,27 +134,7 @@ async function importJSON(file){
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
 const logs=()=>logsOf(B,D.sessions,D.weeks);
 const dayProgress=(w,d)=>stats.dayProgress(B,logs(),w,d);
-const bestFor=(w,match)=>stats.bestFor(B,logs(),w,match);
-const bestSet=(w,name)=>stats.bestSet(B,logs(),w,name);
-const prevEntry=(w,d,ex,si)=>stats.prevEntry(logs(),w,d,ex,si);
 const weekStats=w=>stats.weekStats(B,logs(),w);
-// A prescribed value as text: loads in the plan's units, time as m:ss, distance in the plan's distance unit.
-function targetText(st,f,strong){const v=f==='load'?st.load:st[f];
-  if(f==='load'&&v===null){const r=(B.plan.refs||{})[st.spec.of];return `${fmt(+(st.spec.pct*100).toFixed(2))}% ${esc(r?r.name:st.spec.of)}`}
-  if(v==null||v==='')return '';
-  if(typeof v!=='number')return esc(v);
-  const n=f==='time'?fmtTime(v):fmt(v);return strong?`<strong>${n}</strong>`:n}
-function prevText(w,ex,prev,cur){
-  const lab=`Last week (W${w-1}): `,rpe=prev.rpe?' @ '+esc(prev.rpe):'';
-  if(!ex.fields.includes('load')&&!ex.fields.includes('reps'))
-    return lab+`<b>${ex.fields.filter(f=>f!=='rpe').map(f=>esc(prev[LOG_KEY[f]]||'–')+(f==='distance'&&prev.dist?' '+esc(B.distanceUnit):'')).join(' · ')}</b>`+rpe;
-  let t=lab+`<b>${esc(prev.w||'–')} × ${esc(prev.r||'–')}</b>`+rpe;
-  const pw=parseFloat(prev.w),cw=parseFloat(cur.w),pr=parseFloat(prev.r),cr=parseFloat(cur.r);
-  if(!isNaN(pw)&&!isNaN(cw)&&cw!==pw)t+=` · <span class="${cw>pw?'up':''}">${cw>pw?'▲ +':'▼ '}${fmt(+Math.abs(cw-pw).toFixed(2))} ${B.units}</span>`;
-  else if(!isNaN(pr)&&!isNaN(cr)&&cr!==pr&&(isNaN(pw)||cw===pw))t+=` · <span class="${cr>pr?'up':''}">${cr>pr?'▲ +':'▼ '}${Math.abs(cr-pr)} reps</span>`;
-  else if(!isNaN(pw)&&cw===pw&&cr===pr)t+=' · matched';
-  return t}
-function prevLine(w,d,ex,si,cur,idp){const p=prevEntry(w,d,ex,si);return p?`<span class="prev" id="pv-${idp}">${prevText(w,ex,p,cur)}</span>`:''}
 // ---------- Render ----------
 function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
 // ---------- React views: props and actions ----------
@@ -179,6 +156,19 @@ const blockActions={
 };
 const weekLogActions={
   setCheckin:(w,id,value)=>{patchWeek(w,{[id]:value});if(typeof value!=='string')render()},
+  commit:()=>requestRender(),
+};
+// Every Train-day action acts on the day on screen.
+const trainActions={
+  toggleWarm:i=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{warm:{[i]:!(s.warm||{})[i]}});render()},
+  tickSet:(ex,si)=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);const cur=((s.sets||{})[ex.id]||{})[si]||{};
+    patchSess(w,d,{sets:{[ex.id]:{[si]:tickFragment(ex,ex.sets[si],cur)}}});render()},
+  typeSet:(ex,si,key,v)=>{const {week:w,day:d}=S.view;const frag={[key]:v};
+    const auto=autoDone(getSess(w,d,true),ex,si,key,v);if(auto!==null)frag.done=auto;
+    patchSess(w,d,{sets:{[ex.id]:{[si]:frag}}});render()},
+  setExtra:(exId,fid,v)=>{const {week:w,day:d}=S.view;patchSess(w,d,{extra:{[exId]:{[fid]:v}}});render()},
+  setNotes:v=>{const {week:w,day:d}=S.view;patchSess(w,d,{notes:v})},
+  toggleDone:()=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render()},
   commit:()=>requestRender(),
 };
 const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions});
@@ -215,73 +205,9 @@ function render(){
   else if(v.tab==='rules')appView.show(rulesView(B));
   else if(v.tab==='week')appView.show(weekLogView({block:B,logs:logs(),week:v.week,todayWeek:TODAY.w,checkin:getWeek(v.week),actions:weekLogActions}));
   else if(v.tab==='compare')appView.show(compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek}));
-  else{appView.release();app.innerHTML=renderDay(v.week,v.day)}
+  else appView.show(trainDayView({block:B,logs:logs(),week:v.week,day:v.day,actions:trainActions}));
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
 }
-
-function renderDay(w,d){
-  const k=B.wk(w),day=dayOf(w,d),s=getSess(w,d)||{sets:{},warm:{},extra:{},notes:'',done:false};
-  const dt=dateOf(w,d),rule=B.rule(w);
-  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">Week ${w} · ${DAYN[d]} ${dstr(dt)}<span class="chip">${esc(phaseLabel(k))}</span></div><h2>${esc(day.title)}</h2>${day.type==='train'&&rule?`<p class="rule">${esc(rule)}</p>`:''}</div>`;
-  if(day.type!=='train'){
-    h+=`<div class="card restcard"><p>${esc(day.text)}</p>${day.type==='recovery'?`<button class="btn ${s.done?'ok':''}" id="rest-done" data-act="restdone">${s.done?'✓ Recovery done':'Mark recovery done'}</button>`:''}
-    <label class="f" for="notes-${w}-${d}" style="width:100%">Notes<textarea id="notes-${w}-${d}" data-f="notes" placeholder="Steps, how you feel…">${esc(s.notes)}</textarea></label></div>`;
-    return h;
-  }
-  const warm=B.warmup(day);
-  if(warm.length)h+=`<div class="card"><div class="eyebrow" style="margin-bottom:8px">Warm-up</div><div class="warm">${warm.map((t,i)=>`<button class="tick" id="wu-${i}" data-warm="${i}" aria-pressed="${!!(s.warm||{})[i]}">${(s.warm||{})[i]?'✓ ':''}${esc(t)}</button>`).join('')}</div></div>`;
-  const LAB={load:B.units,reps:'Reps',rpe:'RPE',time:'Time',distance:B.distanceUnit};
-  const COL={load:'minmax(0,1fr)',reps:'minmax(0,.8fr)',rpe:'minmax(0,.8fr)',time:'minmax(0,1fr)',distance:'minmax(0,.9fr)'};
-  h+=`<div class="card">`;
-  day.items.forEach(ex=>{
-    const strength=ex.fields.includes('load')||ex.fields.includes('reps');
-    let rx;
-    if(ex.singles)rx=`up to ${ex.sets.length} singles`;
-    else if(strength){const tw=[...new Set(ex.sets.map(x=>x.load))],tr=[...new Set(ex.sets.map(x=>x.reps))];
-      const rxW=tw.length===1?(typeof tw[0]==='number'?`<strong>${fmt(tw[0])} ${B.units}</strong>`:targetText(ex.sets[0],'load')):'ramp';
-      rx=`${ex.sets.length} × ${tr.map(esc).join('/')}${ex.fields.includes('load')?' · '+rxW:''}`}
-    else rx=`${ex.sets.length} × ${setTarget(ex,ex.sets[0])}`;
-    const custom=ex.fields.join()!==DEFAULT_FIELDS.join();
-    h+=`<div class="ex${ex.track?' main':''}"><div class="exh"><span class="exn">${esc(ex.name)}</span><span class="rx">${rx}${ex.rpe?' · RPE '+esc(ex.rpe):''}</span></div>${ex.note?`<p class="note">${esc(ex.note)}</p>`:''}
-    <div class="sets"${custom?` style="grid-template-columns:24px minmax(0,1.15fr) ${ex.fields.map(f=>COL[f]).join(' ')} 40px"`:''}><span class="lab">#</span><span class="lab">Target</span>${ex.fields.map(f=>`<span class="lab">${esc(LAB[f])}</span>`).join('')}<span class="lab"></span>`;
-    ex.sets.forEach((st,si)=>{
-      const a=((s.sets||{})[ex.id]||[])[si]||{};const idp=`${w}-${d}-${ex.id}-${si}`;
-      const tip=setTarget(ex,st,true)+(st.rpe?' @ RPE '+st.rpe:'');
-      h+=`<div class="row${a.done?' done':''}${st.opt?' opt':''}" data-ex="${esc(ex.id)}" data-si="${si}">
-        <span class="sn">${ex.singles?'S'+(si+1):si+1}</span><span class="tg" title="${esc(tip)}">${setTarget(ex,st)}${st.rpe?` <span class="muted">@${esc(st.rpe)}</span>`:''}</span>
-        ${ex.fields.map(f=>setInput(ex,st,f,a,idp,si)).join('')}
-        <button class="chk" id="c-${idp}" data-act="set" aria-pressed="${!!a.done}" aria-label="Set ${si+1} done">✓</button>${prevLine(w,d,ex,si,a,idp)}</div>`;
-    });
-    h+=`</div>`;
-    if(ex.extra.length)h+=`<div class="extra">${ex.extra.map(f=>{const v=extraVal(s,ex.id,f.id),id=`x-${w}-${d}-${ex.id}-${f.id}`;
-      return f.type==='choice'?`<select id="${id}" data-xf="${esc(f.id)}" data-ex="${esc(ex.id)}" aria-label="${esc(f.label)}"><option value="">${esc(f.label)}</option>${f.options.map(o=>`<option${v===o?' selected':''}>${esc(o)}</option>`).join('')}</select>`
-        :`<input type="text" id="${id}" data-xf="${esc(f.id)}" data-ex="${esc(ex.id)}" value="${esc(v)}" placeholder="${esc(f.label)}" aria-label="${esc(f.label)}">`}).join('')}</div>`;
-    h+=`</div>`;
-  });
-  h+=`</div>`;
-  for(const ref of [...new Set(day.items.map(e=>e.estimate).filter(Boolean))])h+=estimateCard(w,ref,day.items.find(e=>e.estimate===ref));
-  h+=`<div class="card"><label class="f" for="notes-${w}-${d}">Session notes<textarea id="notes-${w}-${d}" data-f="notes" placeholder="How it went, anything off-script…">${esc(s.notes)}</textarea></label></div>`;
-  const p=dayProgress(w,d);
-  h+=`<div class="flex"><button class="btn ${s.done?'ok':''}" id="sess-done" data-act="sessdone">${s.done?'✓ Session complete':'Mark session complete'}</button><span class="muted small" id="sets-count">${p.done}/${p.total} sets ticked</span></div>`;
-  return h;
-}
-// One set's prescription: "100 × 5" for strength work, "30:00 · 5 km" for time and distance work. plain drops the markup.
-function setTarget(ex,st,plain){
-  const t=f=>{const v=targetText(st,f,!plain&&f!=='reps');return plain?v.replace(/<[^>]+>/g,''):v};
-  if(ex.fields.includes('load')||ex.fields.includes('reps')){const parts=ex.fields.filter(f=>f==='load'||f==='reps').map(t).filter(Boolean);
-    return parts.join(' × ')}
-  return ex.fields.filter(f=>f==='time'||f==='distance').map(f=>{const v=t(f);return v&&f==='distance'&&typeof st.distance==='number'?v+' '+esc(B.distanceUnit):v}).filter(Boolean).join(' · ')}
-function setInput(ex,st,f,a,idp,si){
-  const key=LOG_KEY[f],v=f==='load'?st.load:st[f];
-  const ph=f==='rpe'?'RPE':typeof v==='number'?(f==='time'?fmtTime(v):fmt(v)):f==='load'?B.units:f==='time'?'mm:ss':f==='distance'?B.distanceUnit:(v??'');
-  const mode={load:'decimal',reps:'numeric',rpe:'decimal',time:'text',distance:'decimal'}[f];
-  const label=f==='load'?`${ex.name} set ${si+1} weight`:`set ${si+1} ${{reps:'reps',rpe:'RPE',time:'time',distance:'distance'}[f]}`;
-  return `<input type="text" inputmode="${mode}" id="i-${idp}-${FIELD_SUFFIX[f]}" data-k="${key}" value="${esc(a[key])}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`}
-// Estimated max from the heaviest ticked set of the exercises that estimate ref, in week w.
-function estimateCard(w,ref,ex){const b=bestFor(w,e=>e.estimate===ref),r=(B.plan.refs||{})[ref]||{};
-  const est=b&&b.rpe!==''?estimateMax(b.w,b.rpe,B.plan):null,rpes=(B.plan.rpeTable||[]).map(x=>x.rpe);
-  const diff=est!=null&&typeof r.value==='number'?est-r.value:null;
-  return `<div class="card"><div class="eyebrow">Max estimate · ${esc(ex.track||r.name||ref)}</div><p style="margin:6px 0 0">${b?`Heaviest single ${fmtSet(b)} → <strong>${est?fmt(est)+' '+B.units+' est. max':`needs RPE ${Math.min(...rpes)}–${Math.max(...rpes)}`}</strong>${diff!=null?` <span class="muted">(${diff>=0?'+':''}${fmt(diff)} vs current input)</span>`:''}`:'Tick your singles with their RPE and the estimate appears here.'}</p></div>`}
 
 async function saveUpload(){
   if(!S.upload)return;const r=checkUpload(S.upload,allBlocks().list,programIds());if(!r.ok)return;
@@ -299,11 +225,6 @@ function renderGate(){
 
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
-// Reflect a tick change without a full render, so the focused input keeps focus.
-function showSetDone(w,d,row,done){
-  row.classList.toggle('done',done);const chk=row.querySelector('.chk');if(chk)chk.setAttribute('aria-pressed',String(done));
-  const c=$('sets-count');if(c){const p=dayProgress(w,d);c.textContent=`${p.done}/${p.total} sets ticked`}
-  pendingRender=true}
 document.querySelector('header').addEventListener('change',e=>{
   // The pick lasts for this visit only: each load opens the block that is running by date.
   if(e.target.id==='bpick'){S.view.block=e.target.value;render();window.scrollTo(0,0)}});
@@ -318,32 +239,7 @@ function setRef(id,v){if(isNaN(v))return;
   if(B.source!=='plan'){const k={squat:'s',bench:'b',dead:'d'}[id];if(k&&v>20&&v<600)patch('settings','main',{[k]:v});return}
   if(v>0&&v<10000)patch('programs',B.id,{refs:{[id]:{value:v}}})}
 const app=$('app');
-app.addEventListener('click',e=>{
-  const t=e.target.closest('button');if(!t)return;const {week:w,day:d}=S.view;
-  if(t.id==='signin'){signIn();return}
-  if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
-  if(t.dataset.act==='set'){const row=t.closest('.row');const exId=row.dataset.ex,si=+row.dataset.si;const s=getSess(w,d,true);
-    const cur=((s.sets||{})[exId]||{})[si]||{};const a={done:!cur.done};
-    // Ticking an empty set logs the prescription, where it is a number.
-    if(a.done){const ex=dayOf(w,d).items.find(x=>x.id===exId);const st=ex.sets[si];
-      for(const f of ex.fields){if(f==='rpe')continue;const key=LOG_KEY[f],v=f==='load'?st.load:st[f];
-        if(!cur[key]&&typeof v==='number')a[key]=f==='time'?fmtTime(v):fmt(v)}}
-    patchSess(w,d,{sets:{[exId]:{[si]:a}}});render();return}
-  if(t.dataset.act==='sessdone'||t.dataset.act==='restdone'){const s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render();return}
-});
-app.addEventListener('input',e=>{
-  const el=e.target;const {week:w,day:d}=S.view;
-  if(el.dataset.k){const row=el.closest('.row');const exId=row.dataset.ex,si=row.dataset.si;const v=el.value.trim();
-    const ex=dayOf(w,d).items.find(x=>x.id===exId);
-    const frag={[el.dataset.k]:v};const auto=autoDone(getSess(w,d,true),ex,si,el.dataset.k,v);if(auto!==null)frag.done=auto;
-    patchSess(w,d,{sets:{[exId]:{[si]:frag}}});if(auto!==null)showSetDone(w,d,row,auto);
-    const pv=row.querySelector('.prev'),p=prevEntry(w,d,ex,+si);if(pv&&p)pv.innerHTML=prevText(w,ex,p,getSess(w,d).sets[exId][si]);return}
-  if(el.dataset.f){patchSess(w,d,{[el.dataset.f]:el.value});return}
-  if(el.dataset.xf&&el.tagName==='INPUT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}});return}
-});
-app.addEventListener('change',e=>{const el=e.target;const {week:w,day:d}=S.view;
-  if(el.dataset.xf&&el.tagName==='SELECT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}})}
-});
+app.addEventListener('click',e=>{const t=e.target.closest('button');if(t&&t.id==='signin')signIn()});
 
 initStore();
 })();

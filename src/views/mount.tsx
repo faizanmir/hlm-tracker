@@ -11,6 +11,8 @@ import type {BlockTabProps} from './BlockTab';
 import {EmptyState} from './EmptyState';
 import type {EmptyStateProps} from './EmptyState';
 import {Rules} from './Rules';
+import {TrainDay} from './TrainDay';
+import type {TrainDayProps} from './TrainDay';
 import {WeekLog} from './WeekLog';
 import type {WeekLogProps} from './WeekLog';
 
@@ -47,3 +49,4 @@ export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;
 export const emptyView = (props: EmptyStateProps) => <EmptyState {...props} />;
 export const compareView = (props: CompareTabProps) => <CompareTab {...props} />;
 export const weekLogView = (props: WeekLogProps) => <WeekLog {...props} />;
+export const trainDayView = (props: TrainDayProps) => <TrainDay {...props} />;
