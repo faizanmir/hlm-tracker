@@ -20,7 +20,7 @@ export function EmptyState(p: EmptyStateProps) {
   return <>
     <div className="head"><h2>No plan yet</h2></div>
     <BadPrograms bad={p.bad} />
-    <div className="card"><p style={{margin: '0'}}>Upload a program as a CSV below, or ask Claude to create one through the tracker's MCP connector.</p></div>
+    <div className="card"><p style={{margin: '0'}}>Upload a plan as a JSON file below, or ask Claude to create one through the tracker's MCP connector.</p></div>
     <UploadCard state={p.upload} actions={p.uploadActions} />
     <DataCard email={p.email} actions={p.dataActions} />
   </>;

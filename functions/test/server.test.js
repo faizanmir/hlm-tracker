@@ -271,27 +271,29 @@ test('save_program refuses invalid and overlapping programs and saves nothing', 
   const overlap = await call(client, 'save_program', {id: 'clash', program: {...WINTER, name: 'Clash', start: '2026-12-14'}});
   assert.equal(overlap.isError, true);
   assert.match(overlap.body, /Dates overlap "HLM Block"/);
-  assert.equal((await call(client, 'save_program', {id: 'x'})).isError, true, 'neither program nor csv');
+  assert.equal((await call(client, 'save_program', {id: 'x'})).isError, true, 'no program');
   assert.equal(JSON.stringify(programStore), before);
   await client.close();
 });
 
-test('save_program accepts CSV and reports CSV line errors', async () => {
+test('the example plan in program_format can be saved as it is', async () => {
   const client = await connected();
-  const csv = 'week,day,exercise,track,sets,reps,load\n1,Mon,Bench Press,Bench,3,5,90\n1,Sat,Squat,Squat,3,5,110\n';
-  const r = JSON.parse((await call(client, 'save_program', {csv, name: 'Spring', start: '2027-03-01'})).body);
-  assert.equal(r.saved, 'spring-20270301');
-  const saved = programStore['spring-20270301'];
-  assert.equal(saved.version, 2);
-  assert.equal(saved.days['w1-mon'].items[0].sets[0].load, 90);
-  assert.equal(saved.days['w1-mon'].items[0].track, 'Bench');
-  const pct = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Mon,Bench,3,5,75%bench\n', name: 'Pct', start: '2027-04-05'});
-  assert.match(pct.body, /Line 2: load "75%bench" must be the final weight/);
-  const bad = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Funday,Row,3,5,50\n', name: 'X', start: '2027-04-05'});
-  assert.match(bad.body, /Line 2: day "Funday"/);
+  const f = (await call(client, 'program_format')).body;
+  const example = JSON.parse(f.slice(f.indexOf('Example plan:') + 'Example plan:'.length));
+  const r = JSON.parse((await call(client, 'save_program', {id: 'example', program: {...example, start: '2027-03-01'}})).body);
+  assert.equal(r.saved, 'example');
+  assert.equal(programStore.example.views.charts[0].title, 'Sets done');
+  delete programStore.example;
   await client.close();
 });
 
+test('save_program no longer takes CSV', async () => {
+  const client = await connected();
+  const r = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Mon,Row,3,5,50\n', name: 'X', start: '2027-04-05'});
+  assert.equal(r.isError, true);
+  assert.equal(programStore['x-20270405'], undefined);
+  await client.close();
+});
 test('the HLM block can be edited through id hlm but not deleted', async () => {
   const client = await connected();
   const hlm = {version: 2, name: 'HLM Block', start: '2026-10-05', weeks: 11, units: 'kg', days: {'w11-tue': {type: 'train', items: [{id: 'dead-single', name: 'Deadlift singles', track: 'Deadlift', singles: true, sets: [{load: 185, reps: 1}]}]}}};

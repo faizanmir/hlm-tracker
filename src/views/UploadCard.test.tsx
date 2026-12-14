@@ -2,7 +2,7 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, expect, test, vi} from 'vitest';
-import {CSV_TEMPLATE} from '../../program.js';
+import {PLAN_TEMPLATE} from '../../program.js';
 import {checkUpload} from '../model/upload';
 import type {UploadDraft} from '../model/upload';
 import {UploadCard} from './UploadCard';
@@ -10,7 +10,7 @@ import type {UploadState} from './UploadCard';
 
 afterEach(cleanup);
 
-const draft: UploadDraft = {fileName: 'next.csv', text: CSV_TEMPLATE, name: 'Next', start: '2027-03-01'};
+const draft: UploadDraft = {fileName: 'next.json', text: JSON.stringify(PLAN_TEMPLATE), name: 'Next', start: '2027-03-01'};
 function setup(state: Partial<UploadState> = {}) {
   const actions = {chooseFile: vi.fn(), setField: vi.fn(), save: vi.fn(), cancel: vi.fn(), downloadTemplate: vi.fn()};
   const full: UploadState = {draft: null, check: null, message: null, ...state};
@@ -25,10 +25,15 @@ test('before a file is chosen there is no form, only the file picker and the tem
   expect(actions.downloadTemplate).toHaveBeenCalled();
 });
 
+test('the picker takes JSON files', () => {
+  const {container} = setup();
+  expect((container.querySelector('#plan-file') as HTMLInputElement).accept).toBe('.json,application/json');
+});
+
 test('choosing a file passes it on and clears the picker so the same file can be chosen again', async () => {
   const {actions, container} = setup();
-  const input = container.querySelector('#csv-file') as HTMLInputElement;
-  const file = new File(['a,b'], 'next.csv', {type: 'text/csv'});
+  const input = container.querySelector('#plan-file') as HTMLInputElement;
+  const file = new File(['{}'], 'next.json', {type: 'application/json'});
   await userEvent.upload(input, file);
   expect(actions.chooseFile).toHaveBeenCalledWith(file);
   expect(input.value).toBe('');
@@ -36,7 +41,7 @@ test('choosing a file passes it on and clears the picker so the same file can be
 
 test('a valid upload shows its dates and counts, and can be saved', async () => {
   const {actions} = setup({draft, check: checkUpload(draft, [], [])});
-  expect(screen.getByText('File:').textContent).toBe('File: next.csv');
+  expect(screen.getByText('File:').textContent).toBe('File: next.json');
   expect(screen.getByText('1 Mar 2027 – 7 Mar 2027 · 1 week')).toBeTruthy();
   expect(screen.queryByText(/Saving replaces it/)).toBeNull();
   const save = screen.getByRole('button', {name: 'Save program'}) as HTMLButtonElement;

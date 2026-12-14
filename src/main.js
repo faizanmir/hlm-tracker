@@ -2,7 +2,7 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN} from "../program.js";
+import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,HLM_SPAN} from "../program.js";
 import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
@@ -138,7 +138,7 @@ const uploadActions={
   setField:(k,v)=>{if(!S.upload)return;S.upload={...S.upload,[k]:v};render()},
   save:()=>saveUpload(),
   cancel:()=>{S.upload=null;S.uploadMsg=null;render()},
-  downloadTemplate:()=>downloadText('program-template.csv',CSV_TEMPLATE,'text/csv'),
+  downloadTemplate:()=>downloadText('plan-template.json',JSON.stringify(PLAN_TEMPLATE,null,2)+'\n','application/json'),
 };
 const dataActions={exportJSON:()=>exportJSON(),importJSON:f=>importJSON(f),signOut:()=>signOut(auth)};
 const blockActions={

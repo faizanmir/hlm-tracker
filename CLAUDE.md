@@ -25,11 +25,11 @@ Decisions already made by the user — do not reopen them:
 | File | Purpose |
 |---|---|
 | `index.html` | CSS, and the header markup shown until the app's first render replaces `#root`. Vite's entry: it loads `src/main.js`. |
-| `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (CSV upload, JSON import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
-| `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals), `upload` (CSV upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `views` (the plan's charts and Compare rows), `weeklog` (main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
+| `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (plan upload, JSON backup import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
+| `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals), `upload` (JSON plan upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `views` (the plan's charts and Compare rows), `weeklog` (main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
 | `src/views/` | React views: `Shell` (header, tabs, week and day strips), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
 | `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
-| `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
+| `program.js` | Pure program model shared with the MCP server: `validateProgram`, `strictPlanErrors`, `parsePlanJSON` (plan upload), overlap check, `PLAN_TEMPLATE` (example plan). No DOM, no Firebase. |
 | `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |
 | `firestore.rules` | Security rules: only `users/{uid}/**` is readable/writable, and only by that uid. Everything else is denied. |
@@ -61,7 +61,7 @@ Decisions already made by the user — do not reopen them:
   ```
   Every view reads the selected block through `B`, built by `planBlock()` from a version 2 plan only.
   A plan's loads are final numbers or text. The plan's `views` choose the Week log charts and Compare rows; a plan
-  without them shows none. Saving (MCP `save_program`, CSV upload) refuses version 1 programs, percent loads, `refs`,
+  without them shows none. Saving (MCP `save_program`, or a JSON plan uploaded on the Block tab) refuses version 1 programs, percent loads, `refs`,
   `rounding`, `rpeTable`, `estimate` and the weekMeta phase fields (`strictPlanErrors`). Stored plans may still hold
   them: the app ignores them, and shows an old percent load as no load. A version 1 program is listed as needing a fix.
   `programs/hlm` was converted to final numbers on 14 Dec 2026; the version before is in `program_history`.
@@ -77,7 +77,7 @@ Decisions already made by the user — do not reopen them:
   then merge-writes **only the changed fields**, so two devices editing different sets of the same day don't clobber each
   other. Signing out (or in as someone else) sends any edit still waiting for its debounce first.
 - **Reads:** a document with an unsent local edit skips incoming snapshots. `store.subscribe` fires after each snapshot;
-  the page doesn't redraw while an input has focus (`requestRender` waits). One-off writes (CSV upload, JSON import,
+  the page doesn't redraw while an input has focus (`requestRender` waits). One-off writes (plan upload, JSON backup import,
   HLM log copy) still call Firestore directly from `src/main.js`.
 - **Offline:** `initializeFirestore(..., {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})})`.
 - **Auth:** `signInWithPopup(GoogleAuthProvider)`. The popup is used on purpose, not a redirect: redirect sign-in breaks under browser storage

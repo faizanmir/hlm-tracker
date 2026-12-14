@@ -1,4 +1,4 @@
-// Load next program: pick a CSV, adjust name and start, see what it makes and what's wrong, then save.
+// Load next program: pick a JSON plan, adjust name and start, see what it makes and what's wrong, then save.
 import {dstr} from '../../program.js';
 import type {UploadCheck, UploadDraft} from '../model/upload';
 import {uploadSummary} from '../model/upload';
@@ -20,15 +20,15 @@ export function UploadCard({state, actions}: {state: UploadState; actions: Uploa
   const {draft, check, message} = state;
   return (
     <div className="card upl"><h3>Load next program</h3>
-      <p className="note" style={{marginBottom: '10px'}}>Upload a CSV with one row per exercise per day. Required columns: week, day, exercise, sets, reps, load. Load is kg (100), a percent of a 1RM (75%bench) or text (RPE 8). Optional: type (train, recovery, rest), day_title, lift, rpe, note, week_label, phase, week_rule. The template shows each one.</p>
+      <p className="note" style={{marginBottom: '10px'}}>Upload a plan as a JSON file: its weeks, days, exercises and sets with final loads, its check-in, and the charts and comparisons it wants. The template shows each part. Claude can write one through the tracker's MCP connector.</p>
       <div className="flex">
-        <label className="btn ghost" htmlFor="csv-file" style={{display: 'inline-block'}}>Choose CSV</label>
-        <input type="file" id="csv-file" accept=".csv,text/csv" hidden onChange={e => {
+        <label className="btn ghost" htmlFor="plan-file" style={{display: 'inline-block'}}>Choose JSON</label>
+        <input type="file" id="plan-file" accept=".json,application/json" hidden onChange={e => {
           const f = e.target.files?.[0];
           e.target.value = '';
           if (f) actions.chooseFile(f);
         }} />
-        <button className="btn ghost" id="csv-template" onClick={() => actions.downloadTemplate()}>Download template</button>
+        <button className="btn ghost" id="plan-template" onClick={() => actions.downloadTemplate()}>Download template</button>
       </div>
       {message && <div className={message.ok ? 'ok-msg' : 'alert'} style={{marginTop: '12px'}}>{message.text}</div>}
       {draft && check && <>

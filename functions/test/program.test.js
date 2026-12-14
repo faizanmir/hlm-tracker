@@ -1,7 +1,7 @@
 // The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateProgram, validatePlanV2} from '../program.js';
+import {validateProgram, validatePlanV2, strictPlanErrors, parsePlanJSON, PLAN_TEMPLATE} from '../program.js';
 
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
@@ -97,4 +97,16 @@ test('a plan with final loads needs no rounding; one with percent loads does', (
   const percent = plan();
   delete percent.rounding;
   assert.deepEqual(validateProgram('base', percent), ['rounding must be a number above 0, e.g. 2.5']);
+});
+
+test('the example plan is valid and uses no removed field', () => {
+  assert.deepEqual(validateProgram('next-block', PLAN_TEMPLATE), []);
+  assert.deepEqual(strictPlanErrors(PLAN_TEMPLATE), []);
+});
+
+test('parsePlanJSON reads one plan object and says why it cannot', () => {
+  assert.deepEqual(parsePlanJSON(JSON.stringify(PLAN_TEMPLATE)), {program: PLAN_TEMPLATE, errors: []});
+  assert.match(parsePlanJSON('week,day').errors[0], /^The file is not valid JSON: /);
+  assert.deepEqual(parsePlanJSON('[1, 2]').errors, ['The file must hold one plan object, like the template.']);
+  assert.deepEqual(parsePlanJSON('').program, undefined);
 });

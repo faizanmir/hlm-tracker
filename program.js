@@ -55,76 +55,9 @@ export function validateProgram(id,p){
       it.sets.forEach((x,j)=>{const le=loadError(x&&x.load);if(le)e.push(`${at} set ${j+1}: ${le}`);
         if(!x||!['number','string'].includes(typeof x.reps)||x.reps==='')e.push(`${at} set ${j+1}: reps is required`)})})}
   return e}
-// ---------- CSV program import ----------
+// ---------- Program upload ----------
 // RFC 4180: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF, optional BOM.
-export function parseCSV(text){
-  const rows=[];let row=[],f='',q=false;text=text.replace(/^\uFEFF/,'');
-  for(let i=0;i<text.length;i++){const c=text[i];
-    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c;continue}
-    if(c==='"')q=true;else if(c===','){row.push(f);f=''}
-    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
-    else f+=c}
-  if(f!==''||row.length){row.push(f);rows.push(row)}
-  return rows.filter(r=>r.some(x=>x.trim()!==''))}
-export const CSV_DAYS={mon:'mon',monday:'mon',tue:'tue',tues:'tue',tuesday:'tue',wed:'wed',wednesday:'wed',thu:'thu',thur:'thu',thurs:'thu',thursday:'thu',fri:'fri',friday:'fri',sat:'sat',saturday:'sat',sun:'sun',sunday:'sun'};
 export const slug=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
-// "90" → 90 · "RPE 8", "Light" → text. A percentage is refused: the plan carries final numbers.
-export function parseLoad(v){const t=v.trim();return /^\d+(\.\d+)?$/.test(t)?+t:t}
-export const parseReps=v=>/^\d+$/.test(v.trim())?+v.trim():v.trim();
-// Columns version 1 CSV files had, and what replaces them.
-const CSV_OLD_COLUMNS={lift:'use track, any series name such as Bench',phase:'put the phase name in week_label'};
-// Builds a version 2 plan from CSV text. Errors name the CSV line so the lifter can find it in the spreadsheet.
-// The CSV can't describe check-in fields, per-exercise notes or views, so a CSV plan gets the ones the app has always
-// shown: the classic weekly check-in, bar speed and trap notes on tracked lifts, and the matching charts and rows.
-export function csvToProgram(text,name,start){
-  const rows=parseCSV(text),errors=[];
-  if(rows.length<2)return {errors:['The file has no data rows.']};
-  const head=rows[0].map(h=>h.trim().toLowerCase().replace(/\s+/g,'_'));
-  const need=['week','day','exercise','sets','reps','load'];
-  const missing=need.filter(c=>!head.includes(c));
-  if(missing.length)return {errors:[`Missing column${missing.length>1?'s':''}: ${missing.join(', ')}. The first row must hold column names.`]};
-  const old=Object.keys(CSV_OLD_COLUMNS).filter(c=>head.includes(c));
-  if(old.length)return {errors:old.map(c=>`Column ${c} is no longer used: ${CSV_OLD_COLUMNS[c]}.`)};
-  const days={},weekMeta={};let weeks=0;
-  rows.slice(1).forEach((r,i)=>{const line=i+2,at=`Line ${line}`;const g=c=>{const j=head.indexOf(c);return j<0?'':(r[j]||'').trim()};
-    const w=g('week');if(!/^\d+$/.test(w)||+w<1||+w>52){errors.push(`${at}: week must be a whole number from 1 to 52`);return}
-    const day=CSV_DAYS[g('day').toLowerCase()];if(!day){errors.push(`${at}: day "${g('day')}" is not a weekday`);return}
-    weeks=Math.max(weeks,+w);const key=`w${+w}-${day}`;
-    const wm=weekMeta[+w]=weekMeta[+w]||{};
-    if(g('week_label')&&!wm.label)wm.label=g('week_label');
-    if(g('week_rule')&&!wm.rule)wm.rule=g('week_rule');
-    const type=(g('type')||'train').toLowerCase();
-    if(!['train','recovery','rest'].includes(type)){errors.push(`${at}: type must be train, recovery or rest`);return}
-    if(type!=='train'){if(days[key]&&days[key].type==='train'){errors.push(`${at}: ${key} already has exercises`);return}
-      days[key]={type};if(g('note'))days[key].text=g('note');if(g('day_title'))days[key].title=g('day_title');return}
-    const dd=days[key]=days[key]||{type:'train',items:[]};
-    if(dd.type!=='train'){errors.push(`${at}: ${key} is already a ${dd.type} day`);return}
-    if(g('day_title')&&!dd.title)dd.title=g('day_title');
-    const ex=g('exercise');if(!ex){errors.push(`${at}: exercise is empty`);return}
-    const id=slug(g('id')||ex);if(!id){errors.push(`${at}: can't make an id from "${ex}"`);return}
-    const n=g('sets');if(!/^\d+$/.test(n)||+n<1||+n>20){errors.push(`${at}: sets must be a whole number from 1 to 20`);return}
-    const reps=g('reps');if(!reps){errors.push(`${at}: reps is empty`);return}
-    const load=g('load');if(!load){errors.push(`${at}: load is empty`);return}
-    if(load.includes('%')){errors.push(`${at}: load "${load}" must be the final weight, e.g. 102.5; percentages are not worked out`);return}
-    const ld=parseLoad(load);
-    let it=dd.items.find(x=>x.id===id);
-    if(!it){it={id,name:ex,sets:[]};if(g('track')){it.track=g('track');it.extra=CLASSIC_EXTRA}if(g('rpe'))it.rpe=g('rpe');if(g('note'))it.note=g('note');dd.items.push(it)}
-    else if(it.name!==ex){errors.push(`${at}: id "${id}" is already used by "${it.name}" on ${key}`);return}
-    for(let k=0;k<+n;k++){const st={load:ld,reps:parseReps(reps)};if(g('rpe'))st.rpe=g('rpe');it.sets.push(st)}
-    if(it.sets.length>20)errors.push(`${at}: ${ex} on ${key} has more than 20 sets`)});
-  const program={version:2,name:(name||'').trim(),start,weeks,units:'kg',checkin:CLASSIC_CHECKIN,days};
-  if(Object.keys(weekMeta).some(k=>Object.keys(weekMeta[k]).length))program.weekMeta=weekMeta;
-  program.views=classicViews(program);
-  return {program,errors}}
-// The charts and Compare rows the app has always drawn for a plan with load and reps, its tracks and the classic check-in.
-function classicViews(p){
-  const tracks=[];for(const d of Object.values(p.days))for(const it of d.items||[])if(it.track&&!tracks.includes(it.track))tracks.push(it.track);
-  const charts=[{title:'Sets done',metrics:['sets']},{title:`Volume (${p.units} × reps)`,metrics:['volume']}];
-  if(tracks.length)charts.push({title:`Top set per main lift (${p.units})`,metrics:tracks.map(t=>'top:'+t)});
-  charts.push({title:'Bodyweight (kg)',metrics:['checkin:bw']},{title:'Recovery markers (1–5)',metrics:['checkin:sleep','checkin:appetite','checkin:motivation'],range:{min:1,max:5}});
-  const compare=[{label:'Sets done',metric:'sets'},{label:'Volume',metric:'volume'},...tracks.map(t=>({label:t+' top set',metric:'top:'+t})),
-    {label:'Bodyweight',metric:'checkin:bw'},{label:'Sleep',metric:'checkin:sleep'},{label:'Appetite',metric:'checkin:appetite'},{label:'Motivation',metric:'checkin:motivation'}];
-  return {charts,compare}}
 // Program id from name and start date, e.g. "next-block-20261221". Re-uploading the same name and start replaces it.
 export const programId=(name,start)=>(slug(name).slice(0,28)||'program')+'-'+String(start).replace(/-/g,'');
 // Problems that depend on the other blocks: dates must not overlap any block except the one being replaced.
@@ -133,16 +66,28 @@ export function overlapErrors(id,p,list){const st=parseDate(p.start);if(!st||!p.
   return list.filter(b=>b.id!==id).filter(b=>{const be=new Date(b.start);be.setDate(be.getDate()+b.weeks*7);return st<be&&b.start<end})
     .map(b=>`Dates overlap "${b.name}" (${dstr(b.start)} – ${dstr(new Date(b.start.getTime()+(b.weeks*7-1)*864e5))}). Pick a later start.`)}
 export const isoDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-export const CSV_TEMPLATE=`week,day,type,day_title,exercise,track,sets,reps,load,rpe,note,week_label,week_rule
-1,Mon,train,Upper,Bench Press,Bench,1,5,90,7-8,2ct pause,Base,Stay under RPE 8.
-1,Mon,train,Upper,Bench Press backoff,,2,5,77.5,7,,,
-1,Mon,train,Upper,T-bar rows,,4,10,RPE 8,8,Straps,,
-1,Tue,train,Lower,Deadlift,Deadlift,1,4,150,7-8,Double overhand + straps,,
-1,Tue,train,Lower,Leg curls,,3,12,Moderate,7,,,
-1,Wed,recovery,Active recovery,,,,,,,20-30 min LISS + stretch,,
-1,Sat,train,Lower,Low Bar Squat,Squat,1,4,105,7-8,,,
-1,Sat,train,Lower,Leg press,,3,12,100,7,,,
-`;
+// An example plan, offered as a download by the app and shown by the MCP program_format tool.
+export const PLAN_TEMPLATE={version:2,name:'Next block',start:'2027-01-04',weeks:1,units:'kg',
+  sections:[{title:'Rules',items:['Stay under RPE 8 on the top set.']}],
+  warmup:['5 min bike','Empty bar × 10'],
+  checkin:[{id:'bw',label:'Bodyweight',type:'number',unit:'kg'},{id:'sleep',label:'Sleep',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}],
+  weekMeta:{'1':{label:'Base',rule:'One top set, then back-off sets.',scheme:'1 × 5 + 2 × 5'}},
+  views:{charts:[{title:'Sets done',metrics:['sets']},{title:'Top set (kg)',metrics:['top:Bench','top:Squat']},{title:'Bodyweight (kg)',metrics:['checkin:bw']}],
+    compare:[{label:'Sets done',metric:'sets'},{label:'Bench top set',metric:'top:Bench'},{label:'Squat top set',metric:'top:Squat'},{label:'Sleep',metric:'checkin:sleep'}]},
+  days:{
+    'w1-mon':{type:'train',title:'Upper',items:[
+      {id:'bench',name:'Bench Press',track:'Bench',rpe:'7-8',note:'2ct pause',extra:[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']}],
+        sets:[{load:90,reps:5},{load:77.5,reps:5},{load:77.5,reps:5}]},
+      {id:'row',name:'T-bar row',sets:[{load:'RPE 8',reps:10},{load:'RPE 8',reps:10},{load:'RPE 8',reps:10}]}]},
+    'w1-wed':{type:'recovery',title:'Active recovery',text:'20-30 min easy cardio and stretching.'},
+    'w1-thu':{type:'train',title:'Run',items:[{id:'run',name:'Easy run',fields:['time','distance','rpe'],sets:[{time:1800,distance:5,rpe:6}]}]},
+    'w1-sat':{type:'train',title:'Lower',items:[
+      {id:'squat',name:'Low bar squat',track:'Squat',sets:[{load:105,reps:4},{load:95,reps:4,opt:true}]}]}}};
+// A plan from the text of a JSON file. errors says why it can't be read; the plan itself is checked by validateProgram.
+export function parsePlanJSON(text){
+  let p;try{p=JSON.parse(text)}catch(e){return {errors:['The file is not valid JSON: '+e.message]}}
+  if(!isObj(p))return {errors:['The file must hold one plan object, like the template.']};
+  return {program:p,errors:[]}}
 
 // ---------- Plan format, version 2 ----------
 // A plan carries all of its own numbers: final loads, units, labels, check-in fields, rules, charts and comparisons.
@@ -299,11 +244,6 @@ export function validatePlanV2(id,p){
         for(const f of ['reps','time','distance','rpe'])if(x[f]!=null&&!posNum(x[f])&&!isText(x[f])&&!(f==='rpe'&&x[f]===0))e.push(`${as}: ${f} must be a number or text`)})})}
   return e}
 
-
-// Weekly check-in and per-exercise notes the app has always shown, given to plans uploaded as CSV.
-export const CLASSIC_CHECKIN=[{id:'bw',label:'Bodyweight',type:'number',unit:'kg'},{id:'sleep',label:'Sleep',type:'scale',min:1,max:5},
-  {id:'appetite',label:'Appetite',type:'scale',min:1,max:5},{id:'motivation',label:'Motivation',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}];
-export const CLASSIC_EXTRA=[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']},{id:'trap',label:'Left trap status / notes',type:'text'}];
 
 // Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
 export function blockSpans(programs){

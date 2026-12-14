@@ -1,14 +1,20 @@
-// A CSV upload in progress: what the lifter picked, the program it makes, and whether it can be saved.
+// A JSON plan upload in progress: what the lifter picked, the plan it holds, and whether it can be saved.
 // Nothing is written until Save.
-import {csvToProgram, isoDate, overlapErrors, parseDate, programId, strictPlanErrors, validateProgram} from '../../program.js';
+import {isObj, isoDate, overlapErrors, parseDate, parsePlanJSON, programId, strictPlanErrors, validateProgram} from '../../program.js';
 import type {BlockSpan, Plan} from '../../program.js';
 import {nextFreeMonday} from './block';
 
 export interface UploadDraft { fileName: string; text: string; name: string; start: string }
 
-/** A new upload: named after the file, starting on the first free Monday after every existing block. */
+/**
+ * A new upload. Name and start come from the plan in the file and can be changed before saving; without them the name
+ * comes from the file name and the start is the first free Monday after every existing block.
+ */
 export function newUpload(fileName: string, text: string, blocks: Pick<BlockSpan, 'start' | 'weeks'>[], today: Date): UploadDraft {
-  return {fileName, text, name: fileName.replace(/\.csv$/i, '').replace(/[_-]+/g, ' '), start: isoDate(nextFreeMonday(blocks, today))};
+  const p: Partial<Plan> = parsePlanJSON(text).program ?? {};
+  const name = typeof p.name === 'string' && p.name.trim() ? p.name : fileName.replace(/\.json$/i, '').replace(/[_-]+/g, ' ');
+  const start = typeof p.start === 'string' && parseDate(p.start) ? p.start : isoDate(nextFreeMonday(blocks, today));
+  return {fileName, text, name, start};
 }
 
 export type UploadCheck =
@@ -16,14 +22,15 @@ export type UploadCheck =
   | {ok: true; id: string; program: Plan; replaces: boolean; errors: []}
   | {ok: false; id: string; program: Plan; replaces: boolean; errors: string[]};
 
-/** The program an upload makes and every reason it can't be saved yet; replaces is true when its id already exists. */
+/** The plan an upload makes, with the name and start as edited, and every reason it can't be saved yet. */
 export function checkUpload(u: UploadDraft, blocks: BlockSpan[], programIds: string[]): UploadCheck {
-  const r = csvToProgram(u.text, u.name, u.start);
-  if (r.errors.length || !r.program) return {ok: false, errors: r.errors};
+  const r = parsePlanJSON(u.text);
+  if (r.errors.length || !isObj(r.program)) return {ok: false, errors: r.errors};
+  const program = {...r.program, name: u.name.trim(), start: u.start} as Plan;
   const id = programId(u.name, u.start);
-  const errors = strictPlanErrors(r.program).concat(validateProgram(id, r.program), overlapErrors(id, r.program, blocks));
+  const errors = strictPlanErrors(program).concat(validateProgram(id, program), overlapErrors(id, program, blocks));
   const replaces = programIds.includes(id);
-  return errors.length ? {ok: false, id, program: r.program, replaces, errors} : {ok: true, id, program: r.program, replaces, errors: []};
+  return errors.length ? {ok: false, id, program, replaces, errors} : {ok: true, id, program, replaces, errors: []};
 }
 
 export interface UploadSummary { start: Date; end: Date; weeks: number; trainingDays: number; exercises: number; sets: number }

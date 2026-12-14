@@ -1,7 +1,7 @@
 // MCP tools over one user's tracker data. data is the interface in firestore.js (or a fake in tests).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, csvToProgram, programId, overlapErrors, CSV_TEMPLATE} from './program.js';
+import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, overlapErrors, PLAN_TEMPLATE} from './program.js';
 
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = message => ({isError: true, content: [{type: 'text', text: message}]});
@@ -46,12 +46,8 @@ Logged sets are matched to exercises by id: when editing a block that already ha
 Blocks may not overlap in dates. The HLM block has id "hlm"; it can be edited but not deleted.
 No longer accepted: version 1 programs, refs, rounding, rpeTable, estimate, and weekMeta ph, n, deload and test.
 
-CSV is also accepted (save_program with csv, name and start): one row per exercise per day; rows for the same exercise on the
-same day add sets. load must be a final number or text. track names the series a lift is charted under. A CSV plan gets the
-classic weekly check-in (bodyweight, sleep, appetite, motivation, notes), bar speed and trap notes on tracked lifts, and charts
-and comparisons for sets, volume, each track and the check-in.
-Template:
-${CSV_TEMPLATE}`;
+Example plan:
+${JSON.stringify(PLAN_TEMPLATE, null, 2)}`;
 
 export function createMcpServer({uid, data, now}) {
   const server = new McpServer({name: 'hlm-tracker', version: '1.0.0'});
@@ -103,34 +99,21 @@ export function createMcpServer({uid, data, now}) {
 
   server.registerTool('program_format', {
     title: 'Program format',
-    description: 'Explains the program document format, the CSV format and the rules save_program checks. Read this before writing a program.',
+    description: 'Explains the program document format with an example plan, and the rules save_program checks. Read this before writing a program.',
     annotations: {readOnlyHint: true},
   }, async () => text(FORMAT));
 
   server.registerTool('save_program', {
     title: 'Save a program',
-    description: 'Creates or replaces a training block in the tracker. Give either program (a JSON document, see program_format) with id, '
-      + 'or csv with name and start. The program is validated and checked for date overlap with other blocks; nothing is saved if there are errors. '
+    description: 'Creates or replaces a training block in the tracker: give its id and the program (a JSON document, see program_format). '
+      + 'The program is validated and checked for date overlap with other blocks; nothing is saved if there are errors. '
       + 'A replaced program is kept in its version history and can be restored. To edit the current HLM block use id "hlm".',
     inputSchema: {
-      id: z.string().optional().describe('Program id. Required with program. For CSV it is made from name and start.'),
-      program: z.record(z.string(), z.any()).optional().describe('Program document'),
-      csv: z.string().optional().describe('Program as CSV text'),
-      name: z.string().optional().describe('Program name (CSV only)'),
-      start: z.string().optional().describe('Start date YYYY-MM-DD, a Monday (CSV only)'),
+      id: z.string().describe('Program id: 1-40 lowercase letters, digits or dashes, e.g. spring-block-2027'),
+      program: z.record(z.string(), z.any()).describe('Program document'),
     },
     annotations: {destructiveHint: true},
-  }, async ({id, program, csv, name, start}) => {
-    if (!!program === !!csv) return failure('Give exactly one of program or csv.');
-    let doc = program;
-    if (csv != null) {
-      if (!name || !start) return failure('CSV needs name and start.');
-      const r = csvToProgram(csv, name, start);
-      if (r.errors.length) return failure('Not saved. CSV problems:\n' + r.errors.join('\n'));
-      doc = r.program;
-      id = id || programId(name, start);
-    }
-    if (!id) return failure('Give the program id.');
+  }, async ({id, program: doc}) => {
     const outdated = strictPlanErrors(doc);
     if (outdated.length) return failure('Not saved. Problems:\n' + outdated.join('\n'));
     const programs = await data.programs(uid);

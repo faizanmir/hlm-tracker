@@ -97,25 +97,20 @@ export const PHASES: Phase[];
 export function parseDate(v: string | null | undefined): Date | null;
 export function loadError(l: unknown): string | null;
 export function validateProgram(id: string, p: unknown): string[];
-export function parseCSV(text: string): string[][];
-export const CSV_DAYS: Record<string, string>;
 export function slug(t: string): string;
-export function parseLoad(v: string): number | string;
-export function parseReps(v: string): number | string;
-/** A version 2 plan from CSV text; program is missing when the file has no rows or misses columns. */
-export function csvToProgram(text: string, name: string, start: string): { program?: Plan; errors: string[] };
+/** A plan from the text of a JSON file; program is missing when the text is not a JSON object. */
+export function parsePlanJSON(text: string): { program?: Plan; errors: string[] };
 /** Reasons a plan can't be saved beyond validateProgram: version 1, refs, rounding, rpeTable, phases, estimate, percent loads. */
 export function strictPlanErrors(p: unknown): string[];
 export function programId(name: string, start: string): string;
 export function overlapErrors(id: string, p: { start: string; weeks: number }, list: BlockSpan[]): string[];
 export function isoDate(d: Date): string;
-export const CSV_TEMPLATE: string;
+/** An example version 2 plan. */
+export const PLAN_TEMPLATE: Plan;
 export const SET_FIELDS: SetField[];
 export const TOTAL_METRICS: string[];
 export const DEFAULT_FIELDS: SetField[];
 export const REF_ID: RegExp;
 export const LOG_KEY: Record<SetField, LogKey>;
 export function validatePlanV2(id: string, p: unknown): string[];
-export const CLASSIC_CHECKIN: CheckinField[];
-export const CLASSIC_EXTRA: ExtraField[];
 export function blockSpans(programs: Record<string, unknown>): BlockSpan[];
