@@ -231,7 +231,9 @@ export function validatePlanV2(id,p){
   const st=parseDate(p.start);if(!st)e.push('start must be a date like 2026-12-21');else if(st.getDay()!==1)e.push('start must be a Monday');
   if(!Number.isInteger(p.weeks)||p.weeks<1||p.weeks>52)e.push('weeks must be a whole number from 1 to 52');
   if(!UNITS.includes(p.units))e.push('units must be kg or lb');
-  if(!posNum(p.rounding)||p.rounding>100)e.push('rounding must be a number above 0, e.g. 2.5');
+  // rounding only applies to percent loads, so a plan with final numbers needs none.
+  const usesPercent=isObj(p.days)&&Object.values(p.days).some(d=>isObj(d)&&Array.isArray(d.items)&&d.items.some(it=>isObj(it)&&Array.isArray(it.sets)&&it.sets.some(x=>isObj(x)&&isObj(x.load))));
+  if(p.rounding!=null||usesPercent){if(!posNum(p.rounding)||p.rounding>100)e.push('rounding must be a number above 0, e.g. 2.5')}
   if(p.distanceUnit!=null&&!DIST_UNITS.includes(p.distanceUnit))e.push('distanceUnit must be km, mi or m');
   const nested=nestedListAt(p,'');if(nested)e.push(`${nested}: a list directly inside a list can't be stored (use a list of objects)`);
   const refs=p.refs==null?{}:p.refs;

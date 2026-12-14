@@ -63,7 +63,7 @@ export interface Plan {
   start: string;
   weeks: number;
   units: 'kg' | 'lb';
-  rounding: number;
+  rounding?: number;
   distanceUnit?: 'km' | 'mi' | 'm';
   refs?: Record<string, Ref>;
   rpeTable?: RpeRow[];

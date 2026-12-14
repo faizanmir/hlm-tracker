@@ -150,3 +150,13 @@ test('views must be an object with lists', () => {
   assert.deepEqual(validateProgram('base', {...plan(), views: []}), ['views must be an object']);
   assert.deepEqual(validateProgram('base', {...plan(), views: {charts: {}, compare: 'x'}}), ['views.charts must be a list', 'views.compare must be a list']);
 });
+
+test('a plan with final loads needs no rounding; one with percent loads does', () => {
+  const finalLoads = plan();
+  delete finalLoads.rounding; delete finalLoads.refs; delete finalLoads.rpeTable;
+  finalLoads.days['w1-mon'].items[0] = {id: 'squat', name: 'Squat', track: 'Squat', sets: [{load: 97.5, reps: 5}]};
+  assert.deepEqual(validateProgram('base', finalLoads), []);
+  const percent = plan();
+  delete percent.rounding;
+  assert.deepEqual(validateProgram('base', percent), ['rounding must be a number above 0, e.g. 2.5']);
+});
