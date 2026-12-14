@@ -20,6 +20,13 @@ describe('planBlock', () => {
     expect(planBlock('hlm', testPlan()).prefix).toBe('hlm~');
   });
 
+  test('readiness fields come from the plan; none when it asks none', () => {
+    expect(b.readiness).toEqual([]);
+    const p = testPlan();
+    p.readiness = [{id: 'energy', label: 'Energy', type: 'scale'}];
+    expect(planBlock('r', p).readiness.map(f => f.id)).toEqual(['energy']);
+  });
+
   test("a set's rest is its own, else its exercise's, else none", () => {
     const p = testPlan();
     const items = (p.days['w1-mon'] as {items: {rest?: number; sets: {rest?: number}[]}[]}).items;

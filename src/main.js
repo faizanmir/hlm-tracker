@@ -147,6 +147,8 @@ const trainActions={
     const auto=autoDone(s,ex,si,key,v);if(auto!==null)frag.done=auto;
     patchSess(w,d,{sets:{[ex.id]:{[si]:frag}}});restAfter(ex,si,wasDone,auto===null?undefined:auto);render()},
   setExtra:(exId,fid,v)=>{const {week:w,day:d}=S.view;patchSess(w,d,{extra:{[exId]:{[fid]:v}}});render()},
+  // A cleared scale is stored as null, as the weekly check-in does.
+  setReady:(fid,v)=>{const {week:w,day:d}=S.view;patchSess(w,d,{ready:{[fid]:v}});if(typeof v!=='string')render()},
   setNotes:v=>{const {week:w,day:d}=S.view;patchSess(w,d,{notes:v})},
   toggleDone:()=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render()},
   commit:()=>requestRender(),

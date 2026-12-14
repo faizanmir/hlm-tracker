@@ -11,6 +11,7 @@ import {dayProgress, prevEntry} from '../model/stats';
 import type {Seg} from '../model/train';
 import {plainText, prescription, prevLine, setInputSpec, setTarget} from '../model/train';
 import {DraftField} from './DraftField';
+import {FieldForm} from './FieldForm';
 
 export interface TrainDayActions {
   toggleWarm(i: number): void;
@@ -18,6 +19,8 @@ export interface TrainDayActions {
   /** A set field as typed. */
   typeSet(ex: BlockItem, si: number, key: LogKey, value: string): void;
   setExtra(exId: string, fieldId: string, value: string): void;
+  /** One daily readiness answer; null clears it. */
+  setReady(fieldId: string, value: string | number | null): void;
   setNotes(value: string): void;
   toggleDone(): void;
   /** A typed field lost focus: redraw what depends on it. */
@@ -55,6 +58,11 @@ export function TrainDay(p: TrainDayProps) {
   }
   const prog = dayProgress(block, logs, w, d);
   return <>{head}
+    {block.readiness.length > 0 && <div className="card" id="ready">
+      <div className="eyebrow">How do you feel today?</div>
+      <FieldForm fields={block.readiness} values={s.ready || {}} inputId={id => `rd-${id}-${w}-${d}`} rateId={(id, n) => `rd-${id}-${w}-${d}-${n}`}
+        set={actions.setReady} commit={actions.commit} />
+    </div>}
     <Warmup block={block} day={day} s={s} actions={actions} />
     <div className="card">{day.items.map(ex => <Exercise key={ex.id} {...p} ex={ex} s={s} />)}</div>
     <div className="card"><label className="f" htmlFor={`notes-${w}-${d}`}>Session notes

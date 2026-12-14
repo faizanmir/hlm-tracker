@@ -12,6 +12,8 @@ export interface Session {
   extra?: Record<string, Record<string, string>>;
   notes?: string;
   done?: boolean;
+  /** Daily readiness answers by field id. */
+  ready?: Record<string, string | number | null>;
 }
 export type WeekLog = Record<string, unknown>;
 

@@ -15,9 +15,9 @@ const plan = testPlan();
   {id: 'speed', label: 'Bar speed', type: 'choice', options: ['Fast', 'Slow']}, {id: 'cue', label: 'Cue', type: 'text'}];
 const block = planBlock('t', plan);
 
-function setup(week: number, day: number, sessions: Record<string, Session> = {}) {
-  const actions = {toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()};
-  return {...render(<TrainDay block={block} logs={logsOf(block, sessions, {})} week={week} day={day} actions={actions} />), actions};
+function setup(week: number, day: number, sessions: Record<string, Session> = {}, b = block) {
+  const actions = {toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setReady: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()};
+  return {...render(<TrainDay block={b} logs={logsOf(b, sessions, {})} week={week} day={day} actions={actions} />), actions};
 }
 
 test('the heading gives week, day, date, phase, title and the week rule', () => {
@@ -85,7 +85,7 @@ test('last week\'s set is shown under this week\'s, with the change', () => {
   const twoWeeks = planBlock('t', {...plan, days: {...plan.days, 'w2-mon': plan.days['w1-mon']}});
   const sessions = {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', rpe: '7'}}}}, 't~w2-mon': {sets: {bench: {'0': {w: '77.5'}}}}};
   const {container} = render(<TrainDay block={twoWeeks} logs={logsOf(twoWeeks, sessions, {})} week={2} day={0}
-    actions={{toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()}} />);
+    actions={{toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setReady: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()}} />);
   const prev = container.querySelector('#pv-2-0-bench-0')!;
   expect(prev.textContent).toBe('Last week (W1): 75 × 5 @ 7 · ▲ +2.5 kg');
   expect(prev.querySelector('.up')?.textContent).toBe('▲ +2.5 kg');
@@ -114,4 +114,35 @@ test('a singles day shows its singles and no max estimate', () => {
   const {container} = setup(2, 0, {'t~w2-mon': {sets: {'bench-single': {'0': {w: '95', r: '1', rpe: '9', done: true}}}}});
   expect([...container.querySelectorAll('.rx')].map(r => r.textContent)).toEqual(['up to 1 singles']);
   expect(screen.queryByText(/max estimate/i)).toBeNull();
+});
+
+const ready = planBlock('t', {...plan, readiness: [{id: 'energy', label: 'Energy', type: 'scale', min: 1, max: 5},
+  {id: 'hrv', label: 'HRV', type: 'number', unit: 'ms'}, {id: 'note', label: 'Anything off?', type: 'text'}]});
+
+test('a plan with readiness asks it at the top of each training day, with stored answers filled in', () => {
+  const {container} = setup(1, 0, {'t~w1-mon': {ready: {energy: 4, hrv: '62'}}}, ready);
+  const card = container.querySelector('#ready')!;
+  expect(card.textContent).toContain('How do you feel today?');
+  expect(container.firstElementChild?.nextElementSibling?.id).toBe('ready');
+  expect(screen.getByRole('button', {name: '4'}).getAttribute('aria-pressed')).toBe('true');
+  expect((screen.getByLabelText('HRV (ms)') as HTMLInputElement).value).toBe('62');
+  expect((screen.getByLabelText('Anything off?') as HTMLTextAreaElement).value).toBe('');
+});
+
+test('readiness answers are sent as picked or typed; tapping the chosen number again clears it', async () => {
+  const {actions} = setup(1, 0, {'t~w1-mon': {ready: {energy: 4}}}, ready);
+  await userEvent.click(screen.getByRole('button', {name: '4'}));
+  expect(actions.setReady).toHaveBeenLastCalledWith('energy', null);
+  await userEvent.click(screen.getByRole('button', {name: '2'}));
+  expect(actions.setReady).toHaveBeenLastCalledWith('energy', 2);
+  await userEvent.type(screen.getByLabelText('Anything off?'), 'ok');
+  expect(actions.setReady).toHaveBeenLastCalledWith('note', 'ok');
+});
+
+test('no readiness card on rest and recovery days, or when the plan asks none', () => {
+  const {container, unmount} = setup(1, 2, {}, ready);
+  expect(container.querySelector('#ready')).toBeNull();
+  unmount();
+  setup(1, 0);
+  expect(document.querySelector('#ready')).toBeNull();
 });

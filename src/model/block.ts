@@ -49,6 +49,8 @@ export interface Block {
   distanceUnit: 'km' | 'mi' | 'm';
   series: string[];
   checkin: CheckinField[];
+  /** Asked at the top of every training day. */
+  readiness: CheckinField[];
   has: {volume: boolean; distance: boolean; time: boolean};
   wk(w: number): WeekInfo;
   rule(w: number): string;
@@ -78,7 +80,7 @@ export function planBlock(id: string, plan: Plan): Block {
   const has = (f: SetField) => items.some(it => (it.fields || DEFAULT_FIELDS).includes(f));
   return {
     id, name: plan.name, prefix: id + '~', start: parseDate(plan.start) as Date, weeks: plan.weeks, plan,
-    units: plan.units, distanceUnit: plan.distanceUnit || 'km', series: trackSeries(plan), checkin: plan.checkin || [],
+    units: plan.units, distanceUnit: plan.distanceUnit || 'km', series: trackSeries(plan), checkin: plan.checkin || [], readiness: plan.readiness || [],
     has: {volume: has('load') && has('reps'), distance: has('distance'), time: has('time')},
     wk: meta, rule: w => meta(w).rule, scheme: w => meta(w).scheme, warmup: day => day.warmup || plan.warmup || [],
     day: (w, d) => {
