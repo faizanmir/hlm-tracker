@@ -1,16 +1,15 @@
-// The Train tab for one day: warm-up, every exercise with its sets, extra fields, max estimate, notes and the done button.
+// The Train tab for one day: warm-up, every exercise with its sets, extra fields, notes and the done button.
 // A rest or recovery day shows its text, notes and (for recovery) a done button.
 import type {LogKey} from '../../program.js';
 import {DEFAULT_FIELDS, dstr} from '../../program.js';
 import type {Block, BlockItem, TrainDay as TrainDayPlan} from '../model/block';
-import {phaseLabel} from '../model/block';
 import {DAY_NAMES, dateOf} from '../model/dates';
 import {fmt, fmtSet} from '../model/format';
 import type {Logs, Session, SetLog} from '../model/logs';
 import {extraVal} from '../model/logs';
 import {dayProgress, prevEntry} from '../model/stats';
 import type {Seg} from '../model/train';
-import {dayEstimate, plainText, prescription, prevLine, setInputSpec, setTarget} from '../model/train';
+import {plainText, prescription, prevLine, setInputSpec, setTarget} from '../model/train';
 import {DraftField} from './DraftField';
 
 export interface TrainDayActions {
@@ -39,8 +38,8 @@ export function TrainDay(p: TrainDayProps) {
   const {block, logs, week: w, day: d, actions} = p;
   const k = block.wk(w), day = block.day(w, d), s: Session = logs.session(w, d) || {};
   const rule = block.rule(w);
-  const head = <div className={'head ph-' + k.ph}>
-    <div className="eyebrow">Week {w} · {DAY_NAMES[d]} {dstr(dateOf(block.start, w, d))}<span className="chip">{phaseLabel(k)}</span></div>
+  const head = <div className="head">
+    <div className="eyebrow">Week {w} · {DAY_NAMES[d]} {dstr(dateOf(block.start, w, d))}<span className="chip">{k.label}</span></div>
     <h2>{day.title}</h2>{day.type === 'train' && rule && <p className="rule">{rule}</p>}
   </div>;
   if (day.type !== 'train') {
@@ -54,12 +53,10 @@ export function TrainDay(p: TrainDayProps) {
       </div>
     </>;
   }
-  const estimates = [...new Set(day.items.map(e => e.estimate).filter((x): x is string => !!x))];
   const prog = dayProgress(block, logs, w, d);
   return <>{head}
     <Warmup block={block} day={day} s={s} actions={actions} />
     <div className="card">{day.items.map(ex => <Exercise key={ex.id} {...p} ex={ex} s={s} />)}</div>
-    {estimates.map(ref => <EstimateCard key={ref} {...p} refId={ref} ex={day.items.find(e => e.estimate === ref)!} />)}
     <div className="card"><label className="f" htmlFor={`notes-${w}-${d}`}>Session notes
       <DraftField multiline id={`notes-${w}-${d}`} placeholder="How it went, anything off-script…" stored={s.notes || ''} onType={actions.setNotes} onCommit={actions.commit} />
     </label></div>
@@ -122,13 +119,4 @@ function Prev({block, ex, w, prev, cur, id}: {block: Block; ex: BlockItem; w: nu
   const l = prevLine(block, ex, w, prev, cur);
   return <span className="prev" id={id}>{l.label}<b>{l.main}</b>{l.rpe}
     {l.change === 'matched' ? ' · matched' : l.change ? <> · <span className={l.change.up ? 'up' : ''}>{l.change.text}</span></> : null}</span>;
-}
-
-function EstimateCard({block, logs, week: w, refId, ex}: TrainDayProps & {refId: string; ex: BlockItem}) {
-  const e = dayEstimate(block, logs, w, refId, ex);
-  return <div className="card"><div className="eyebrow">Max estimate · {e.title}</div><p style={{margin: '6px 0 0'}}>
-    {e.best ? <>Heaviest single {fmtSet(e.best)} → <strong>{e.estimate ? `${fmt(e.estimate)} ${block.units} est. max` : `needs RPE ${e.rpeRange[0]}–${e.rpeRange[1]}`}</strong>
-      {e.diff != null && <> <span className="muted">({e.diff >= 0 ? '+' : ''}{fmt(e.diff)} vs current input)</span></>}</>
-      : 'Tick your singles with their RPE and the estimate appears here.'}
-  </p></div>;
 }

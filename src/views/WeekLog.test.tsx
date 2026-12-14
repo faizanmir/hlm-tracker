@@ -10,42 +10,43 @@ import {WeekLog} from './WeekLog';
 import type {WeekLogProps} from './WeekLog';
 
 afterEach(cleanup);
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', testPlan());
 
 function setup(over: Partial<WeekLogProps> = {}, sessions: Record<string, Session> = {}, weeks: Record<string, WeekDoc> = {}) {
   const actions = {setCheckin: vi.fn(), commit: vi.fn()};
-  const props: WeekLogProps = {block, logs: logsOf(block, sessions, weeks), week: 1, todayWeek: 1, checkin: weeks['t~w1'], actions, ...over};
+  const props: WeekLogProps = {block, logs: logsOf(block, sessions, weeks), week: 1, checkin: weeks['t~w1'], actions, ...over};
   return {...render(<WeekLog {...props} />), actions};
 }
 
-test('the heading gives the week, its dates and its phase', () => {
+const charted = planBlock('t', {...testPlan(), views: {charts: [
+  {title: 'Sets done', metrics: ['sets']}, {title: 'Top sets', metrics: ['top:Bench', 'top:Row']}, {title: 'Bodyweight', metrics: ['checkin:bw']}]}});
+
+test('the heading gives the week, its dates and its label', () => {
   setup();
   expect(screen.getByRole('heading', {name: 'Week 1 log'})).toBeTruthy();
   expect(screen.getByText('Mon 4 Jan – Sun 10 Jan')).toBeTruthy();
-  expect(screen.getByText('Phase 1 Base')).toBeTruthy();
+  expect(screen.getByText('Base')).toBeTruthy();
 });
 
-test('the praise card reflects what was logged', () => {
-  setup({}, {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', done: true}}}}});
-  expect(screen.getByText('1 sets done this week. Every one counts toward week 2.')).toBeTruthy();
-  expect(screen.getByText('You moved 375 kg in total.')).toBeTruthy();
+test('nothing is worked out: no praise card', () => {
+  const {container} = setup({}, {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', done: true}}}}});
+  expect(container.querySelector('.praise')).toBeNull();
 });
 
-test('one chart per metric the block has, titled', () => {
-  const {container} = setup();
-  expect([...container.querySelectorAll('.chart > .eyebrow')].map(e => e.textContent)).toEqual([
-    'Sets done', 'Volume (kg × reps)', 'Distance (km)', 'Time (min)', 'Top set per main lift (kg)', 'Bodyweight (kg)', 'Recovery markers (1–5)']);
+test('one chart per chart the plan lists, titled', () => {
+  const {container} = setup({block: charted, logs: logsOf(charted, {}, {})});
+  expect([...container.querySelectorAll('.chart > .eyebrow')].map(e => e.textContent)).toEqual(['Sets done', 'Top sets', 'Bodyweight']);
 });
 
 test('line charts with nothing logged say so', () => {
-  setup();
-  expect(screen.getAllByText('Nothing logged yet.').length).toBe(3);
+  setup({block: charted, logs: logsOf(charted, {}, {})});
+  expect(screen.getAllByText('Nothing logged yet.').length).toBe(2);
 });
 
-test('the lift table shows target and best set for each main lift', () => {
+test('the lift table shows the best set for each main lift trained that week', () => {
   const {container} = setup({}, {'t~w1-mon': {sets: {bench: {'1': {w: '85', r: '3', rpe: '8', done: true}}}}});
   const rows = [...container.querySelectorAll('.tbl tbody tr')].map(tr => [...tr.children].map(td => td.textContent));
-  expect(rows).toEqual([['Bench (Mon)', '82.5', '85 × 3 @ 8'], ['Row (Mon)', 'Singles', '–']]);
+  expect(rows).toEqual([['Bench (Mon)', '85 × 3 @ 8'], ['Row (Mon)', '–']]);
 });
 
 test('scale check-ins are buttons; the chosen one is pressed, and tapping it again clears it', async () => {
@@ -78,14 +79,14 @@ test('a week with no check-in document shows empty fields', () => {
 
 test('a plan with views draws only the charts it lists, titled as it says', () => {
   const p = testPlan(); p.views = {charts: [{title: 'Bench progress', metrics: ['top:Bench']}]};
-  const b = planBlock('t', p, 'plan');
-  const {container} = render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} todayWeek={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
+  const b = planBlock('t', p);
+  const {container} = render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
   expect([...container.querySelectorAll('.chart > .eyebrow')].map(e => e.textContent)).toEqual(['Bench progress']);
 });
 
 test('a plan whose views list no charts has no progress card', () => {
   const p = testPlan(); p.views = {compare: []};
-  const b = planBlock('t', p, 'plan');
-  render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} todayWeek={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
+  const b = planBlock('t', p);
+  render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
   expect(screen.queryByRole('heading', {name: 'Block progress'})).toBeNull();
 });

@@ -1,16 +1,17 @@
 import {expect, test} from 'vitest';
 import {planBlock} from './block';
 import {compareRows} from './compare';
-import {builtInViews} from './views';
 import type {WeekStats} from './stats';
 import {testPlan} from './test-plan';
 
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', testPlan());
 const week = (over: Partial<WeekStats> = {}): WeekStats => ({total: 10, done: 0, pct: 0, vol: 0, dist: 0, mins: 0, top: {}, ck: {}, ...over});
-const builtIn = builtInViews(block).compare!;
+const builtIn = [{label: 'Sets done', metric: 'sets'}, {label: 'Volume', metric: 'volume'}, {label: 'Distance', metric: 'distance'},
+  {label: 'Time', metric: 'time'}, {label: 'Bench top set', metric: 'top:Bench'}, {label: 'Row top set', metric: 'top:Row'},
+  {label: 'Bodyweight', metric: 'checkin:bw'}, {label: 'Sleep', metric: 'checkin:sleep'}];
 const rowOf = (stats: WeekStats[], label: string) => compareRows(block, stats, builtIn).find(r => r.label === label)!;
 
-test('without views: one row per metric the block has, in a fixed order', () => {
+test('one row per listed metric, in the listed order', () => {
   expect(compareRows(block, [week(), week()], builtIn).map(r => r.label))
     .toEqual(['Sets done', 'Volume', 'Distance', 'Time', 'Bench top set', 'Row top set', 'Bodyweight', 'Sleep']);
 });

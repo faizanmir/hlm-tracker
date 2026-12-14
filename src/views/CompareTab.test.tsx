@@ -9,7 +9,7 @@ import {CompareTab} from './CompareTab';
 
 afterEach(cleanup);
 
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', {...testPlan(), views: {compare: [{label: 'Volume', metric: 'volume'}, {label: 'Bench top set', metric: 'top:Bench'}]}});
 const week = (over: Partial<WeekStats> = {}): WeekStats => ({total: 10, done: 0, pct: 0, vol: 0, dist: 0, mins: 0, top: {}, ck: {}, ...over});
 
 function setup(currentWeek = 1) {
@@ -18,7 +18,7 @@ function setup(currentWeek = 1) {
   return {...r, goToWeek};
 }
 
-test('one column per week, labelled with the week and its phase label', () => {
+test('one column per week, labelled with the week and its label', () => {
   const {container} = setup();
   expect([...container.querySelectorAll('thead th')].map(th => th.textContent)).toEqual(['Metric', 'W1Base', 'W2Week 2']);
 });
@@ -47,7 +47,12 @@ test('cells show the value, a dash when empty, and the change underneath', () =>
 
 test('a plan with views shows the rows it lists, labelled as it says', () => {
   const p = testPlan(); p.views = {compare: [{label: 'Bench best', metric: 'top:Bench'}]};
-  const b = planBlock('t', p, 'plan');
+  const b = planBlock('t', p);
   const {container} = render(<CompareTab block={b} stats={[week({top: {Bench: 80}}), week()]} currentWeek={1} goToWeek={vi.fn()} />);
   expect([...container.querySelectorAll('tbody td:first-child')].map(td => td.textContent)).toEqual(['Bench best']);
+});
+
+test('a plan without comparisons says so', () => {
+  render(<CompareTab block={planBlock('t', testPlan())} stats={[week(), week()]} currentWeek={1} goToWeek={vi.fn()} />);
+  expect(screen.getByText('This plan defines no comparisons.')).toBeTruthy();
 });

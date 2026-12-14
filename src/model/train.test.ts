@@ -4,19 +4,18 @@ import type {BlockItem, TrainDay} from './block';
 import {logsOf} from './logs';
 import type {Session} from './logs';
 import {testPlan} from './test-plan';
-import {dayEstimate, plainText, prescription, prevLine, setInputSpec, setTarget, targetSeg, tickFragment} from './train';
+import {plainText, prescription, prevLine, setInputSpec, setTarget, targetSeg, tickFragment} from './train';
 
-const b = planBlock('t', testPlan(), 'plan');
+const b = planBlock('t', testPlan());
 const items = (w: number, d: number) => (b.day(w, d) as TrainDay).items;
 const ex = (id: string): BlockItem => [...items(1, 0), ...items(1, 3), ...items(2, 0)].find(x => x.id === id)!;
 const logs = (sessions: Record<string, Session> = {}) => logsOf(b, sessions, {});
 
 describe('targetSeg', () => {
-  test('a numeric load is bold when asked', () => expect(targetSeg(b, ex('bench').sets[0], 'load', true)).toEqual({text: '75', strong: true}));
-  test('a percentage of an unset reference value is named', () => expect(targetSeg(b, ex('row').sets[0], 'load', true)).toEqual({text: '70% Row max'}));
-  test('text is shown as is, never bold', () => expect(targetSeg(b, ex('dips').sets[0], 'load', true)).toEqual({text: 'Bodyweight'}));
-  test('time as m:ss', () => expect(targetSeg(b, ex('run').sets[0], 'time', false)).toEqual({text: '30:00'}));
-  test('nothing prescribed gives nothing', () => expect(targetSeg(b, ex('run').sets[0], 'load', true)).toBeNull());
+  test('a numeric load is bold when asked', () => expect(targetSeg(ex('bench').sets[0], 'load', true)).toEqual({text: '75', strong: true}));
+  test('text is shown as is, never bold', () => expect(targetSeg(ex('dips').sets[0], 'load', true)).toEqual({text: 'Bodyweight'}));
+  test('time as m:ss', () => expect(targetSeg(ex('run').sets[0], 'time', false)).toEqual({text: '30:00'}));
+  test('nothing prescribed gives nothing', () => expect(targetSeg(ex('run').sets[0], 'load', true)).toBeNull());
 });
 
 describe('setTarget', () => {
@@ -45,7 +44,7 @@ describe('setInputSpec', () => {
     expect(setInputSpec(b, ex('bench'), ex('bench').sets[0], 'load', 0)).toEqual({key: 'w', placeholder: '75', inputMode: 'decimal', label: 'Bench set 1 weight'});
   });
   test('without one, the unit; reps as written', () => {
-    expect(setInputSpec(b, ex('row'), ex('row').sets[0], 'load', 0).placeholder).toBe('kg');
+    expect(setInputSpec(b, ex('row'), {...ex('row').sets[0], load: undefined}, 'load', 0).placeholder).toBe('kg');
     expect(setInputSpec(b, ex('dips'), ex('dips').sets[0], 'reps', 0)).toMatchObject({placeholder: '8-10', inputMode: 'numeric', label: 'set 1 reps'});
   });
   test('time and RPE', () => {
@@ -77,15 +76,5 @@ describe('prevLine', () => {
   test('same load and reps is matched', () => expect(prevLine(b, ex('bench'), 2, prev, {w: '100', r: '5'}).change).toBe('matched'));
   test('time and distance work lists the values with the unit', () => {
     expect(prevLine(b, ex('run'), 2, {time: '31:00', dist: '5'}, {})).toMatchObject({main: '31:00 · 5 km', change: null});
-  });
-});
-
-describe('dayEstimate', () => {
-  test('without a ticked single there is no estimate yet', () => {
-    expect(dayEstimate(b, logs(), 2, 'bench', ex('bench-single'))).toEqual({title: 'Bench', best: null, estimate: null, rpeRange: [8, 9], diff: null});
-  });
-  test('a single with RPE gives an estimate and the difference from the reference value', () => {
-    const e = dayEstimate(b, logs({'t~w2-mon': {sets: {'bench-single': {'0': {w: '95', r: '1', rpe: '8.5', done: true}}}}}), 2, 'bench', ex('bench-single'));
-    expect(e).toMatchObject({estimate: 102.5, diff: 2.5});
   });
 });

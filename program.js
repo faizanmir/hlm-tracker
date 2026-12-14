@@ -225,20 +225,9 @@ function nestedListAt(v,path){
   if(Array.isArray(v)){for(let i=0;i<v.length;i++){const at=`${path}[${i}]`;if(Array.isArray(v[i]))return at;const x=nestedListAt(v[i],at);if(x)return x}return null}
   if(isObj(v))for(const [k,x] of Object.entries(v)){const r=nestedListAt(x,path?path+'.'+k:k);if(r)return r}
   return null}
-export const roundTo=(x,step)=>Math.round(x/step)*step;
 // Where each logged field is stored in a session's sets: {"<exerciseId>": {"<setIndex>": {w, r, rpe, time, dist, done}}}.
 // Extra fields are stored as extra: {"<exerciseId>": {"<fieldId>": value}}.
 export const LOG_KEY={load:'w',reps:'r',rpe:'rpe',time:'time',distance:'dist'};
-// Estimated max from a set's load and RPE: load ÷ the fraction for the highest table RPE at or below it, rounded to the plan step.
-export function estimateMax(load,rpe,plan){let f=null;
-  for(const x of [...(plan.rpeTable||[])].sort((a,b)=>a.rpe-b.rpe))if(rpe>=x.rpe)f=x.pct;
-  return f?roundTo(load/f,plan.rounding):null}
-// A set's load as a number or text, or null when it depends on a reference value that is not set yet.
-export function resolveLoad(load,plan){
-  if(!isObj(load))return load;
-  const ref=(plan.refs||{})[load.of];if(!ref||!posNum(ref.value))return null;
-  return roundTo(ref.value*load.pct,plan.rounding)+(load.plus||0)}
-
 function planLoadError(l,refs){
   if(posNum(l))return l<10000?null:'load is too large';
   if(isText(l))return null;
@@ -313,31 +302,11 @@ export function validatePlanV2(id,p){
         for(const f of ['reps','time','distance','rpe'])if(x[f]!=null&&!posNum(x[f])&&!isText(x[f])&&!(f==='rpe'&&x[f]===0))e.push(`${as}: ${f} must be a number or text`)})})}
   return e}
 
-// Weekly check-in and per-exercise notes the app has always shown, used when upgrading a version 1 program.
+
+// Weekly check-in and per-exercise notes the app has always shown, given to plans uploaded as CSV.
 export const CLASSIC_CHECKIN=[{id:'bw',label:'Bodyweight',type:'number',unit:'kg'},{id:'sleep',label:'Sleep',type:'scale',min:1,max:5},
   {id:'appetite',label:'Appetite',type:'scale',min:1,max:5},{id:'motivation',label:'Motivation',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}];
 export const CLASSIC_EXTRA=[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']},{id:'trap',label:'Left trap status / notes',type:'text'}];
-// The RPE chart the HLM block has always used for its max estimate.
-export const CLASSIC_RPE=[[7,.892],[7.5,.907],[8,.922],[8.5,.939],[9,.955],[9.5,.978],[10,1]].map(([rpe,pct])=>({rpe,pct}));
-const V1_REFS={squat:'Squat 1RM',bench:'Bench 1RM',dead:'Deadlift 1RM'};
-const V1_SERIES={squat:'Squat',bench:'Bench',dead:'Deadlift'};
-// A version 1 program as a version 2 plan. orm is the app's 1RM settings {s, b, d}, which version 1 loads were relative to.
-// Every load resolves to the same number it did before: refs keep the lift names as ids and rounding stays 2.5 kg.
-export function upgradeV1(p,orm){
-  const refs={};for(const l of LIFTS)refs[l]={name:V1_REFS[l],value:orm[l[0]]};
-  const days={};
-  for(const [k,d] of Object.entries(p.days)){
-    if(d.type!=='train'){days[k]={type:d.type};if(d.title)days[k].title=d.title;if(d.text)days[k].text=d.text;continue}
-    days[k]={type:'train',items:d.items.map(it=>{
-      const x={id:it.id,name:it.name,sets:it.sets.map(st=>{const y={load:st.load,reps:st.reps};if(st.rpe!=null)y.rpe=st.rpe;if(st.opt)y.opt=true;return y})};
-      if(it.rpe)x.rpe=it.rpe;if(it.note)x.note=it.note;if(it.singles)x.singles=true;
-      if(it.main&&it.lift){x.track=V1_SERIES[it.lift];x.extra=CLASSIC_EXTRA;if(it.singles)x.estimate=it.lift}
-      return x})};
-    if(d.title)days[k].title=d.title;if(d.warmup)days[k].warmup=d.warmup}
-  const out={version:2,name:p.name,start:p.start,weeks:p.weeks,units:'kg',rounding:2.5,refs,checkin:CLASSIC_CHECKIN,days};
-  if(Object.values(days).some(d=>(d.items||[]).some(it=>it.estimate)))out.rpeTable=CLASSIC_RPE;
-  if(p.weekMeta)out.weekMeta=p.weekMeta;if(p.warmup)out.warmup=p.warmup;if(p.notes)out.sections=[{title:'Notes',items:[p.notes]}];
-  return out}
 
 // Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
 export function blockSpans(programs){

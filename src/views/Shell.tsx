@@ -62,7 +62,7 @@ function Strips({block, logs, tab, week, day, today, onWeek, onDay}: NavProps) {
     <div className="strip" id="weeks" ref={strip} hidden={weeksHidden}>
       {Array.from({length: block.weeks}, (_, i) => i + 1).map(w => {
         const k = block.wk(w);
-        return <button className={`wk ph-${k.ph}${today.w === w ? ' now' : ''}`} id={'wk-' + w} key={w} aria-pressed={week === w} title={range(w)}
+        return <button className={`wk${today.w === w ? ' now' : ''}`} id={'wk-' + w} key={w} aria-pressed={week === w} title={range(w)}
           onClick={() => onWeek(w)}><b>W{w}</b><span>{k.label}</span></button>;
       })}
     </div>

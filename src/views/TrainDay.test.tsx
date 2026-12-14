@@ -13,7 +13,7 @@ afterEach(cleanup);
 const plan = testPlan();
 (plan.days['w1-mon'] as {items: {extra?: object[]}[]}).items[0].extra = [
   {id: 'speed', label: 'Bar speed', type: 'choice', options: ['Fast', 'Slow']}, {id: 'cue', label: 'Cue', type: 'text'}];
-const block = planBlock('t', plan, 'plan');
+const block = planBlock('t', plan);
 
 function setup(week: number, day: number, sessions: Record<string, Session> = {}) {
   const actions = {toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()};
@@ -57,7 +57,7 @@ test('a day with its own warm-up shows that instead of the plan\'s', () => {
 test('each exercise shows its prescription, with numbers in bold', () => {
   const {container} = setup(1, 0);
   const rx = [...container.querySelectorAll('.rx')];
-  expect(rx.map(r => r.textContent)).toEqual(['3 × 5/3/10 · ramp', '1 × 8 · 70% Row max', '1 × 8-10 · Bodyweight']);
+  expect(rx.map(r => r.textContent)).toEqual(['3 × 5/3/10 · ramp', '1 × 8 · RPE 8', '1 × 8-10 · Bodyweight']);
   expect(container.querySelector('.row .tg strong')?.textContent).toBe('75');
 });
 
@@ -82,7 +82,7 @@ test('without a log for last week\'s set there is no last-week line', () => {
 });
 
 test('last week\'s set is shown under this week\'s, with the change', () => {
-  const twoWeeks = planBlock('t', {...plan, days: {...plan.days, 'w2-mon': plan.days['w1-mon']}}, 'plan');
+  const twoWeeks = planBlock('t', {...plan, days: {...plan.days, 'w2-mon': plan.days['w1-mon']}});
   const sessions = {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', rpe: '7'}}}}, 't~w2-mon': {sets: {bench: {'0': {w: '77.5'}}}}};
   const {container} = render(<TrainDay block={twoWeeks} logs={logsOf(twoWeeks, sessions, {})} week={2} day={0}
     actions={{toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()}} />);
@@ -110,14 +110,8 @@ test('session notes, and the done button with the count of ticked sets', async (
   expect(actions.commit).toHaveBeenCalledTimes(1);
 });
 
-test('a singles day shows the max estimate card', () => {
-  setup(2, 0, {'t~w2-mon': {sets: {'bench-single': {'0': {w: '95', r: '1', rpe: '9', done: true}}}}});
-  expect(screen.getByText('Max estimate · Bench')).toBeTruthy();
-  expect(screen.getByText('100 kg est. max')).toBeTruthy();
-  expect(screen.getByText('(+0 vs current input)')).toBeTruthy();
-});
-
-test('without a ticked single the estimate card says what to do', () => {
-  setup(2, 0);
-  expect(screen.getByText('Tick your singles with their RPE and the estimate appears here.')).toBeTruthy();
+test('a singles day shows its singles and no max estimate', () => {
+  const {container} = setup(2, 0, {'t~w2-mon': {sets: {'bench-single': {'0': {w: '95', r: '1', rpe: '9', done: true}}}}});
+  expect([...container.querySelectorAll('.rx')].map(r => r.textContent)).toEqual(['up to 1 singles']);
+  expect(screen.queryByText(/max estimate/i)).toBeNull();
 });

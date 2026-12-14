@@ -36,7 +36,6 @@ export function trackerData(db) {
     programs: uid => all(uid, 'programs'),
     sessions: uid => all(uid, 'sessions'),
     weeks: uid => all(uid, 'weeks'),
-    async settings(uid) { const s = await user(uid).collection('settings').doc('main').get(); return s.exists ? clean(s.data()) : null; },
     // Writes a program; the version it replaces is first copied to program_history, in the same transaction.
     saveProgram(uid, id, program, savedAt) {
       const ref = user(uid).collection('programs').doc(id);

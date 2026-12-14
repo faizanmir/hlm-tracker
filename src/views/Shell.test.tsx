@@ -10,7 +10,7 @@ import {Shell} from './Shell';
 import type {NavProps, Tab} from './Shell';
 
 afterEach(cleanup);
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', testPlan());
 
 function nav(over: Partial<NavProps> = {}, sessions: Record<string, Session> = {}): NavProps {
   return {block, logs: logsOf(block, sessions, {}), tab: 'train', week: 1, day: 0, today: {w: 1, d: 2},
@@ -63,10 +63,10 @@ test.each<[Tab, boolean, boolean]>([['train', false, false], ['week', false, tru
     expect(document.getElementById('days')!.hidden).toBe(daysHidden);
   });
 
-test('the week strip marks this week and the selected one, with phase labels; a week can be picked', async () => {
+test('the week strip marks this week and the selected one, with week labels; a week can be picked', async () => {
   const n = nav({week: 2, today: {w: 1, d: 0}});
   shell(n);
-  expect(document.getElementById('wk-1')!.className).toBe('wk ph-int now');
+  expect(document.getElementById('wk-1')!.className).toBe('wk now');
   expect(document.getElementById('wk-2')!.getAttribute('aria-pressed')).toBe('true');
   expect(document.getElementById('wk-1')!.textContent).toBe('W1Base');
   expect(document.getElementById('wk-1')!.title).toBe('Mon 4 Jan – Sun 10 Jan');

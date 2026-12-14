@@ -11,9 +11,9 @@ import type {BlockTabProps} from './BlockTab';
 
 afterEach(cleanup);
 
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', testPlan());
 function setup(over: Partial<BlockTabProps> = {}, sessions: Record<string, Session> = {}) {
-  const actions = {goToWeek: vi.fn(), setRef: vi.fn(), commitRefs: vi.fn()};
+  const actions = {goToWeek: vi.fn()};
   const props: BlockTabProps = {
     block, logs: logsOf(block, sessions, {}), currentWeek: 1, bad: [], email: 'lifter@example.com',
     upload: {draft: null, check: null, message: null}, actions,
@@ -35,7 +35,7 @@ test('one overview row per week, the current week marked', () => {
   const rows = container.querySelectorAll('.tbl tbody tr');
   expect(rows.length).toBe(2);
   expect([...rows].map(r => r.className)).toEqual(['', 'cur']);
-  expect(within(rows[0] as HTMLElement).getByText('1 Base')).toBeTruthy();
+  expect(within(rows[0] as HTMLElement).getByText('Base')).toBeTruthy();
 });
 
 test('a week button opens that week', async () => {
@@ -44,50 +44,18 @@ test('a week button opens that week', async () => {
   expect(actions.goToWeek).toHaveBeenCalledWith(2);
 });
 
-test('series cells show the top-set target, with the heaviest ticked set underneath', () => {
+test('series cells show the heaviest ticked set, or a dash', () => {
   const {container} = setup({}, {'t~w1-mon': {sets: {bench: {'1': {w: '85', r: '3', rpe: '8', done: true}}}}});
   const benchCol = [...container.querySelectorAll('.tbl thead th')].findIndex(th => th.textContent === 'Bench');
-  const cell = container.querySelectorAll('.tbl tbody tr')[0].children[benchCol];
-  expect(cell.textContent).toBe('82.585 × 3 @ 8');
-  expect(cell.querySelector('.muted')?.textContent).toBe('85 × 3 @ 8');
+  const rows = container.querySelectorAll('.tbl tbody tr');
+  expect(rows[0].children[benchCol].textContent).toBe('85 × 3 @ 8');
+  expect(rows[1].children[benchCol].textContent).toBe('–');
 });
 
-test('each reference value has an input; an empty value shows an empty box', () => {
-  setup();
-  expect((screen.getByLabelText('Bench 1RM (kg)') as HTMLInputElement).value).toBe('100');
-  expect((screen.getByLabelText('Row max (kg)') as HTMLInputElement).value).toBe('');
-});
-
-test('typing a reference value sends each keystroke and keeps the text, leaving the input redraws', async () => {
-  const {actions} = setup();
-  const input = screen.getByLabelText('Bench 1RM (kg)') as HTMLInputElement;
-  await userEvent.clear(input);
-  await userEvent.type(input, '11');
-  expect(input.value).toBe('11');
-  expect(actions.setRef).toHaveBeenLastCalledWith('bench', 11);
-  expect(actions.setRef).toHaveBeenCalledWith('bench', NaN);
-  expect(actions.commitRefs).not.toHaveBeenCalled();
-  await userEvent.tab();
-  expect(actions.commitRefs).toHaveBeenCalledTimes(1);
-});
-
-test('after leaving the input it shows the stored value again', async () => {
-  const {rerender, actions} = setup();
-  const input = screen.getByLabelText('Bench 1RM (kg)') as HTMLInputElement;
-  await userEvent.type(input, 'x');
-  await userEvent.tab();
-  expect(actions.commitRefs).toHaveBeenCalled();
-  rerender(<BlockTab block={block} logs={logsOf(block, {}, {})} currentWeek={1} bad={[]} email="e" upload={{draft: null, check: null, message: null}}
-    actions={actions} uploadActions={{chooseFile: vi.fn(), setField: vi.fn(), save: vi.fn(), cancel: vi.fn(), downloadTemplate: vi.fn()}}
-    dataActions={{exportJSON: vi.fn(), importJSON: vi.fn(), signOut: vi.fn()}} />);
-  expect(input.value).toBe('100');
-});
-
-test('the max estimate card shows the estimate weeks, the lift and the RPE chart', () => {
+test('nothing is worked out: no reference values and no max estimate', () => {
   setup({}, {'t~w2-mon': {sets: {'bench-single': {'0': {w: '95', r: '1', rpe: '9', done: true}}}}});
-  const card = screen.getByRole('heading', {name: 'Week 2 max estimate'}).closest('.card') as HTMLElement;
-  expect([...card.querySelectorAll('tbody td')].map(td => td.textContent)).toEqual(['Bench', '95 × 1 @ 9', '100', '+0']);
-  expect(card.textContent).toContain('RPE chart: 8 = 92.2%, 9 = 95.5%.');
+  expect(screen.queryByRole('heading', {name: 'Reference values'})).toBeNull();
+  expect(screen.queryByText(/max estimate/i)).toBeNull();
 });
 
 test('programs that fail validation are listed', () => {

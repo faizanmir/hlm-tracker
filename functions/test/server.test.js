@@ -48,7 +48,6 @@ const fakeData = {
   sessions: async () => ({'w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}}, 'w2-mon': {notes: 'ok'},
     'next-block-20261221~w1-mon': {sets: {bench: {0: {w: '90', r: '5', done: true}}}}, ...copiedSessions}),
   weeks: async () => ({w1: {bw: '106.5'}, 'next-block-20261221~w1': {bw: '105'}}),
-  settings: async () => ({s: 150, b: 120, d: 205}),
 };
 
 // HLM logs the app has copied to hlm~ IDs; empty until a test adds some.
@@ -193,7 +192,6 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   assert.deepEqual(blocks.blocks.map(b => b.id), ['hlm', 'next-block-20261221']);
   assert.equal(blocks.blocks[0].end, '2026-12-20');
   assert.equal(blocks.invalid[0].id, 'broken');
-  assert.deepEqual(blocks.oneRepMaxKg, {squat: 150, bench: 120, deadlift: 205});
 
   const prog = JSON.parse((await call(client, 'get_program', {id: 'next-block-20261221'})).body);
   assert.equal(prog.days['w1-mon'].items[0].sets[0].load.pct, 0.75);

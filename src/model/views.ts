@@ -59,33 +59,7 @@ export function chartViews(block: Block, views: PlanViews): ChartView[] {
   });
 }
 
-/**
- * The charts and Compare rows the block shows. A plan without views gets the set the app has always drawn; that
- * fallback goes once every stored plan carries its own views.
- */
+/** The charts and Compare rows the block shows: only what the plan lists. */
 export function planViews(block: Block): PlanViews {
-  return block.plan.views || builtInViews(block);
-}
-
-export function builtInViews(block: Block): PlanViews {
-  const charts: NonNullable<PlanViews['charts']> = [{title: 'Sets done', metrics: ['sets']}];
-  const compare: NonNullable<PlanViews['compare']> = [{label: 'Sets done', metric: 'sets'}];
-  if (block.has.volume) { charts.push({title: `Volume (${block.units} × reps)`, metrics: ['volume']}); compare.push({label: 'Volume', metric: 'volume'}); }
-  if (block.has.distance) { charts.push({title: `Distance (${block.distanceUnit})`, metrics: ['distance']}); compare.push({label: 'Distance', metric: 'distance'}); }
-  if (block.has.time) { charts.push({title: 'Time (min)', metrics: ['time']}); compare.push({label: 'Time', metric: 'time'}); }
-  if (block.series.length) charts.push({title: `Top set per main lift (${block.units})`, metrics: block.series.map(n => 'top:' + n)});
-  for (const n of block.series) compare.push({label: n + ' top set', metric: 'top:' + n});
-  for (const f of block.checkin.filter(c => c.type === 'number')) {
-    charts.push({title: f.label + (f.unit ? ` (${f.unit})` : ''), metrics: ['checkin:' + f.id]});
-    compare.push({label: f.label, metric: 'checkin:' + f.id});
-  }
-  const groups = new Map<string, {min: number; max: number; ids: string[]}>();
-  for (const f of block.checkin.filter(c => c.type === 'scale')) {
-    const min = f.min ?? 1, max = f.max ?? 5, key = `${min}–${max}`;
-    if (!groups.has(key)) groups.set(key, {min, max, ids: []});
-    groups.get(key)!.ids.push(f.id);
-  }
-  for (const [key, g] of groups) charts.push({title: `Recovery markers (${key})`, metrics: g.ids.map(id => 'checkin:' + id), range: {min: g.min, max: g.max}});
-  for (const f of block.checkin.filter(c => c.type === 'scale')) compare.push({label: f.label, metric: 'checkin:' + f.id});
-  return {charts, compare};
+  return block.plan.views || {};
 }

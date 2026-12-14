@@ -2,7 +2,7 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,upgradeV1} from "../program.js";
+import {dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN} from "../program.js";
 import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
@@ -19,8 +19,8 @@ const today=()=>startOfDay(new Date());
 
 // ---------- Blocks ----------
 // A block is one dated plan. Every view reads the selected block through B, and B reads only its plan (version 2):
-// loads, units, rounding, reference values, logged fields, check-in fields and chart series all come from there.
-// Version 1 programs are upgraded to version 2 on read (upgradeV1); their percent loads use the 1RM inputs in settings/main.
+// loads, units, logged fields, check-in fields, charts and comparisons all come from there. The app works nothing out.
+// A version 1 program is not shown: it is listed with the programs that need fixing.
 // Logs use document IDs "{blockId}~w4-mon" and "{blockId}~w4". The HLM block's logs started at unprefixed IDs (w4-mon, w4);
 // the app reads those until migrateHLMLogs has copied them to hlm~ IDs and checked the copy.
 const HLM_ID=HLM_SPAN.id;
@@ -29,10 +29,10 @@ const todayIn=b=>weekDayOf(b.start,today());
 // Input id suffix per logged field. load, reps and RPE keep the suffixes the app has always used.
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
-  for(const [id,p] of Object.entries(D.programs)){const e=validateProgram(id,p);
+  for(const [id,p] of Object.entries(D.programs)){
+    const e=isObj(p)&&p.version!==2?['version 1 programs are no longer shown: save it again as a version 2 plan with final numbers']:validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else{const legacyIds=id===HLM_ID&&!D.migration.hlmLogs;
-      list.push(p.version===2?planBlock(id,p,'plan',legacyIds):planBlock(id,upgradeV1(p,orm()),'v1',legacyIds))}}
+    else list.push(planBlock(id,p,id===HLM_ID&&!D.migration.hlmLogs))}
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
 // Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
 // copy against the server, then records settings/migration {hlmLogs:true}, which switches the app to the copies.
@@ -83,7 +83,6 @@ const sessKey=(w,d)=>sessionId(B,w,d);
 const weekKey=w=>weekId(B,w);
 function getSess(w,d,create){const k=sessKey(w,d);if(!D.sessions[k]&&create)D.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return D.sessions[k]}
 function getWeek(w,create){const k=weekKey(w);if(!D.weeks[k]&&create)D.weeks[k]={};return D.weeks[k]}
-function orm(){return D.settings}
 
 const patch=store.patch;
 const patchSess=(w,d,f)=>patch('sessions',sessKey(w,d),f);
@@ -144,8 +143,6 @@ const uploadActions={
 const dataActions={exportJSON:()=>exportJSON(),importJSON:f=>importJSON(f),signOut:()=>signOut(auth)};
 const blockActions={
   goToWeek:w=>{S.view.week=w;S.view.tab='train';S.view.day=TODAY.w===w?TODAY.d:0;persistView();render();window.scrollTo(0,0)},
-  setRef:(id,v)=>setRef(id,v),
-  commitRefs:()=>requestRender(),
 };
 const weekLogActions={
   setCheckin:(w,id,value)=>{patchWeek(w,{[id]:value});if(typeof value!=='string')render()},
@@ -190,7 +187,7 @@ function render(){
 function content(v){
   if(v.tab==='block')return blockView(blockProps());
   if(v.tab==='rules')return rulesView(B);
-  if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,todayWeek:TODAY.w,checkin:getWeek(v.week),actions:weekLogActions});
+  if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),actions:weekLogActions});
   if(v.tab==='compare')return compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek});
   return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,actions:trainActions});
 }
@@ -205,10 +202,6 @@ async function saveUpload(){
 function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
-// A reference value lives in the plan document. Version 1 programs use the 1RM inputs in settings/main instead.
-function setRef(id,v){if(isNaN(v))return;
-  if(B.source!=='plan'){const k={squat:'s',bench:'b',dead:'d'}[id];if(k&&v>20&&v<600)patch('settings','main',{[k]:v});return}
-  if(v>0&&v<10000)patch('programs',B.id,{refs:{[id]:{value:v}}})}
 
 initStore();
 })();

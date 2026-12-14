@@ -114,14 +114,8 @@ export const SET_FIELDS: SetField[];
 export const TOTAL_METRICS: string[];
 export const DEFAULT_FIELDS: SetField[];
 export const REF_ID: RegExp;
-export function roundTo(x: number, step: number): number;
 export const LOG_KEY: Record<SetField, LogKey>;
-export function estimateMax(load: number, rpe: number, plan: Pick<Plan, 'rounding' | 'rpeTable'>): number | null;
-/** A set's load as a number or text, null when it depends on a reference value that is not set yet, undefined when absent. */
-export function resolveLoad(load: Load | undefined, plan: Pick<Plan, 'refs' | 'rounding'>): number | string | null | undefined;
 export function validatePlanV2(id: string, p: unknown): string[];
 export const CLASSIC_CHECKIN: CheckinField[];
 export const CLASSIC_EXTRA: ExtraField[];
-export const CLASSIC_RPE: RpeRow[];
-export function upgradeV1(p: ProgramV1, orm: OneRepMaxes): Plan;
 export function blockSpans(programs: Record<string, unknown>): BlockSpan[];

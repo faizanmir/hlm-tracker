@@ -1,7 +1,7 @@
 // The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateProgram, validatePlanV2, resolveLoad, upgradeV1, estimateMax, CLASSIC_CHECKIN, CLASSIC_RPE} from '../program.js';
+import {validateProgram, validatePlanV2} from '../program.js';
 
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
@@ -50,77 +50,15 @@ test('a choice extra field needs options', () => {
   assert.match(validatePlanV2('base', p).join(), /options for a choice/);
 });
 
-test('resolveLoad: numbers and text pass through, percent loads round to the plan step and add plus', () => {
-  const p = plan();
-  assert.equal(resolveLoad(100, p), 100);
-  assert.equal(resolveLoad('RPE 8', p), 'RPE 8');
-  assert.equal(resolveLoad({pct: 0.75, of: 'squat_tm'}, p), 97.5);
-  assert.equal(resolveLoad({pct: 0.75, of: 'squat_tm', plus: 5}, p), 102.5);
-  assert.equal(resolveLoad({pct: 0.8, of: 'row_max'}, p), null, 'unknown ref value');
-  assert.equal(resolveLoad({pct: 0.73, of: 'squat_tm'}, {...p, rounding: 5, units: 'lb'}), 95);
-});
-
-test('upgradeV1 keeps every load identical and adds the classic check-in and bar-speed fields', () => {
-  const v1 = {name: 'Next', start: '2026-12-21', weeks: 1, notes: 'Base build.', warmup: ['Bike 5 min'],
-    weekMeta: {1: {label: 'Base', ph: 'vol'}},
-    days: {'w1-mon': {type: 'train', title: 'Upper', items: [
-      {id: 'bench', name: 'Bench Press', lift: 'bench', main: true, rpe: '7', sets: [{load: {pct: 0.775, of: 'bench'}, reps: 5}, {load: {pct: 0.95, of: 'bench', plus: 2.5}, reps: 1, opt: true}]},
-      {id: 'row', name: 'Row', sets: [{load: 'RPE 8', reps: 10}, {load: 60, reps: 10}]}]},
-    'w1-wed': {type: 'recovery', text: 'LISS'}}};
-  const orm = {s: 142.5, b: 120, d: 205};
-  const v2 = upgradeV1(v1, orm);
-  assert.deepEqual(validateProgram('next', v2), []);
-  const mr = x => Math.round(x / 2.5) * 2.5;
-  const sets = v2.days['w1-mon'].items[0].sets;
-  assert.equal(resolveLoad(sets[0].load, v2), mr(120 * 0.775));
-  assert.equal(resolveLoad(sets[1].load, v2), mr(120 * 0.95) + 2.5);
-  assert.equal(sets[1].opt, true);
-  assert.equal(resolveLoad(v2.days['w1-mon'].items[1].sets[0].load, v2), 'RPE 8');
-  assert.equal(v2.days['w1-mon'].items[0].track, 'Bench');
-  assert.equal(v2.days['w1-mon'].items[0].extra[0].id, 'speed');
-  assert.equal(v2.days['w1-mon'].items[1].track, undefined);
-  assert.deepEqual(v2.checkin, CLASSIC_CHECKIN);
-  assert.deepEqual(v2.sections, [{title: 'Notes', items: ['Base build.']}]);
-  assert.equal(v2.days['w1-wed'].text, 'LISS');
-});
-
 test('version 1 programs are still validated as before', () => {
   assert.match(validateProgram('x', {name: 'X', start: '2026-12-21', weeks: 1, days: {'w1-mon': {type: 'train', items: [{id: 'a', name: 'A', sets: [{load: {pct: 0.5, of: 'curl'}, reps: 5}]}]}}}).join(), /percent load needs pct/);
 });
 
-test('upgradeV1 turns heavy singles on a main lift into a max estimate with the classic RPE chart', () => {
-  const v1 = {name: 'T', start: '2026-12-21', weeks: 1, days: {'w1-mon': {type: 'train', items: [
-    {id: 'bench-single', name: 'Bench singles', lift: 'bench', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'bench'}, reps: 1}]}]}}};
-  const v2 = upgradeV1(v1, {s: 140, b: 120, d: 200});
-  assert.deepEqual(validateProgram('t', v2), []);
-  assert.equal(v2.days['w1-mon'].items[0].estimate, 'bench');
-  assert.deepEqual(v2.rpeTable, CLASSIC_RPE);
-  assert.equal(upgradeV1({...v1, days: {'w1-mon': {type: 'rest'}}}, {s: 1, b: 1, d: 1}).rpeTable, undefined);
-});
-
-test('estimateMax uses the highest table RPE at or below the logged RPE and rounds to the plan step', () => {
-  const p = {rounding: 2.5, rpeTable: [{rpe: 9, pct: 0.955}, {rpe: 8, pct: 0.922}, {rpe: 10, pct: 1}]};
-  assert.equal(estimateMax(110, 9, p), Math.round(110 / 0.955 / 2.5) * 2.5);
-  assert.equal(estimateMax(110, 8.7, p), Math.round(110 / 0.922 / 2.5) * 2.5);
-  assert.equal(estimateMax(110, 10, p), 110);
-  assert.equal(estimateMax(110, 6, p), null, 'below the table');
-});
-
-// Firestore rejects a list directly inside a list, so a plan that holds one could never be saved.
 test('a plan with a list directly inside a list is rejected, naming where', () => {
   const p = plan(); p.rpeTable = [[8, 0.922], [9, 0.955]];
   const errors = validatePlanV2('base', p).join(' | ');
   assert.match(errors, /rpeTable\[0\]: a list directly inside a list can't be stored/);
   assert.match(errors, /rpeTable must be a list of \{rpe, pct\}/);
-});
-
-test('every plan upgradeV1 produces can be stored in Firestore', () => {
-  const v1 = {name: 'Old', start: '2027-01-04', weeks: 1, days: {'w1-mon': {type: 'train', items: [
-    {id: 'bench-single', name: 'Bench singles', lift: 'bench', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'bench'}, reps: 1, rpe: '7-8'}]}]}}};
-  const v2 = upgradeV1(v1, {s: 100, b: 100, d: 100});
-  assert.ok(v2.rpeTable.length > 0);
-  assert.deepEqual(validateProgram('t', v2), []);
-  assert.ok(!JSON.stringify(v2).match(/\[\s*\[/), 'no list directly inside a list');
 });
 
 test('views listing charts and compare rows are valid', () => {

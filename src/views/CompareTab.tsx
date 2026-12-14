@@ -18,20 +18,21 @@ export interface CompareTabProps {
 export function CompareTab({block, stats, currentWeek, goToWeek}: CompareTabProps) {
   const weeks = stats.map((_, i) => i + 1);
   const cur = (w: number) => (currentWeek === w ? ' curw' : '');
+  const rows = planViews(block).compare || [];
   return <>
     <div className="head"><div className="eyebrow">Weeks 1–{block.weeks}</div><h2>Week by week</h2>
       <p className="rule">Each cell shows the change from the last week that has a value. Tap a week to open it.</p></div>
-    <div className="card tbl cmp"><table>
+    {rows.length === 0 ? <div className="card"><p className="note">This plan defines no comparisons.</p></div> : <div className="card tbl cmp"><table>
       <thead><tr><th>Metric</th>{weeks.map(w => (
-        <th className={`num ph-${block.wk(w).ph}${cur(w)}`} key={w}>
+        <th className={`num${cur(w)}`} key={w}>
           <button style={{color: 'var(--ph)'}} onClick={() => goToWeek(w)}>W{w}<br />{block.wk(w).label}</button>
         </th>
       ))}</tr></thead>
-      <tbody>{compareRows(block, stats, planViews(block).compare || []).map(row => (
+      <tbody>{compareRows(block, stats, rows).map(row => (
         <tr key={row.label}><td>{row.label}</td>
           {row.cells.map((c, i) => <td className={'num' + cur(i + 1)} key={i}><Cell cell={c} /></td>)}</tr>
       ))}</tbody>
-    </table></div>
+    </table></div>}
   </>;
 }
 

@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest';
-import {nextFreeMonday, phaseLabel, pickBlock, planBlock, planItems, seriesTarget, trackSeries} from './block';
+import {nextFreeMonday, pickBlock, planBlock, seriesDay, trackSeries} from './block';
 import type {Block, TrainDay} from './block';
 import {testPlan} from './test-plan';
 
@@ -7,37 +7,37 @@ const day = (y: number, m: number, d: number) => new Date(y, m - 1, d);
 const train = (b: Block, w: number, d: number) => b.day(w, d) as TrainDay;
 
 describe('planBlock', () => {
-  const b = planBlock('test', testPlan(), 'plan');
+  const b = planBlock('test', testPlan());
 
   test('carries the plan basics', () => {
-    expect(b).toMatchObject({id: 'test', name: 'Test block', weeks: 2, units: 'kg', distanceUnit: 'km', source: 'plan'});
+    expect(b).toMatchObject({id: 'test', name: 'Test block', weeks: 2, units: 'kg', distanceUnit: 'km'});
     expect(b.start).toEqual(day(2027, 1, 4));
     expect(b.checkin.map(c => c.id)).toEqual(['bw', 'sleep', 'note']);
   });
 
   test('log IDs are prefixed with the block id, unless the block still reads legacy IDs', () => {
     expect(b.prefix).toBe('test~');
-    expect(planBlock('hlm', testPlan(), 'plan', true).prefix).toBe('');
+    expect(planBlock('hlm', testPlan(), true).prefix).toBe('');
   });
 
   test('knows which kinds of work the plan logs', () => {
     expect(b.has).toEqual({volume: true, distance: true, time: true});
     const strengthOnly = testPlan();
     delete strengthOnly.days['w1-thu'];
-    expect(planBlock('s', strengthOnly, 'plan').has).toEqual({volume: true, distance: false, time: false});
+    expect(planBlock('s', strengthOnly).has).toEqual({volume: true, distance: false, time: false});
   });
 
   test('week details come from weekMeta, with defaults for unlisted weeks', () => {
-    expect(b.wk(1)).toEqual({label: 'Base', ph: 'int', n: 1, deload: false, test: false, rule: 'Stay at RPE 7.', scheme: '3 × 5'});
-    expect(b.wk(2)).toEqual({label: 'Week 2', ph: 'vol', deload: false, test: false, rule: '', scheme: ''});
+    expect(b.wk(1)).toEqual({label: 'Base', rule: 'Stay at RPE 7.', scheme: '3 × 5'});
+    expect(b.wk(2)).toEqual({label: 'Week 2', rule: '', scheme: ''});
     expect(b.rule(1)).toBe('Stay at RPE 7.');
     expect(b.scheme(2)).toBe('');
   });
 
-  test('an unknown phase falls back to volume', () => {
+  test('old phase fields in stored data are ignored', () => {
     const p = testPlan();
-    p.weekMeta = {'1': {ph: 'peak' as never}};
-    expect(planBlock('x', p, 'plan').wk(1).ph).toBe('vol');
+    p.weekMeta = {'1': {label: 'Peak', ph: 'int', n: 2, deload: true}};
+    expect(planBlock('x', p).wk(1)).toEqual({label: 'Peak', rule: '', scheme: ''});
   });
 
   test('unlisted days are rest days; listed rest and recovery days keep their text', () => {
@@ -46,16 +46,17 @@ describe('planBlock', () => {
     expect(b.day(1, 2)).toEqual({type: 'recovery', title: 'Active recovery', text: 'Walk 30 min.'});
   });
 
-  test('percent loads resolve from refs and round to the plan step; plus is added after rounding', () => {
+  test('loads are shown as the plan wrote them: numbers and text', () => {
     const sets = train(b, 1, 0).items[0].sets;
     expect(sets.map(s => s.load)).toEqual([75, 82.5, 50]);
-    expect(sets[1].spec).toEqual({pct: 0.8, of: 'bench', plus: 2.5});
     expect(sets[2].opt).toBe(true);
+    expect(train(b, 1, 0).items[2].sets[0].load).toBe('Bodyweight');
   });
 
-  test('a load whose ref has no value yet is null; text loads stay text', () => {
-    expect(train(b, 1, 0).items[1].sets[0].load).toBeNull();
-    expect(train(b, 1, 0).items[2].sets[0].load).toBe('Bodyweight');
+  test('an old percent load in stored data is not worked out: the set has no load', () => {
+    const p = testPlan();
+    (p.days['w1-mon'].items![0].sets[0] as {load: unknown}).load = {pct: 0.75, of: 'bench'};
+    expect(train(planBlock('x', p), 1, 0).items[0].sets[0].load).toBeUndefined();
   });
 
   test('items default to load, reps and RPE; need is every field except RPE, as log keys', () => {
@@ -80,7 +81,7 @@ test('trackSeries lists each track once, in order of first appearance', () => {
 });
 
 describe('pickBlock', () => {
-  const at = (id: string, start: string) => planBlock(id, {...testPlan(), start}, 'plan');
+  const at = (id: string, start: string) => planBlock(id, {...testPlan(), start});
   const past = at('past', '2026-11-02'), now = at('now', '2027-01-04'), next = at('next', '2027-02-01');
   const list = [past, now, next];
 
@@ -106,19 +107,8 @@ describe('nextFreeMonday', () => {
   });
 });
 
-describe('seriesTarget', () => {
-  const b = planBlock('test', testPlan(), 'plan');
-  test('the heaviest numeric target and its day', () => expect(seriesTarget(b, 1, 'Bench')).toEqual({d: 0, load: 82.5}));
-  test('a series whose loads are all unresolved has no load', () => expect(seriesTarget(b, 1, 'Row')).toEqual({d: 0, load: null}));
-  test('on a singles day there is no load target', () => expect(seriesTarget(b, 2, 'Bench')).toEqual({d: 0, load: null}));
-  test('a series not trained that week is null', () => expect(seriesTarget(b, 2, 'Row')).toBeNull());
-});
-
-test('phaseLabel shows the phase number when there is one', () => {
-  expect(phaseLabel({n: 2, label: 'Intensity'})).toBe('Phase 2 Intensity');
-  expect(phaseLabel({label: 'Deload'})).toBe('Deload');
-});
-
-test('planItems lists every training-day exercise with its week, in plan order', () => {
-  expect(planItems(testPlan()).map(x => `${x.w}:${x.it.id}`)).toEqual(['1:bench', '1:row', '1:dips', '1:run', '2:bench-single']);
+describe('seriesDay', () => {
+  const b = planBlock('test', testPlan());
+  test('the day of the first session of a series that week', () => expect(seriesDay(b, 1, 'Bench')).toBe(0));
+  test('a series not trained that week is null', () => expect(seriesDay(b, 2, 'Row')).toBeNull());
 });

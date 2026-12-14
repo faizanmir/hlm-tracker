@@ -3,7 +3,6 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, csvToProgram, programId, overlapErrors, CSV_TEMPLATE} from './program.js';
 
-const DEFAULT_1RM = {s: 142.5, b: 120, d: 205};
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = message => ({isError: true, content: [{type: 'text', text: message}]});
 
@@ -60,23 +59,21 @@ export function createMcpServer({uid, data, now}) {
   server.registerTool('list_blocks', {
     title: 'List training blocks',
     description: 'Lists every training block in the HLM tracker in date order (the built-in HLM block first, then uploaded programs), '
-      + 'any uploaded program that fails validation with its errors, and the 1RM inputs (kg) that percentage loads are calculated from.',
+      + 'and any uploaded program that fails validation with its errors.',
     annotations: {readOnlyHint: true},
   }, async () => {
-    const [programs, settings] = await Promise.all([data.programs(uid), data.settings(uid)]);
+    const programs = await data.programs(uid);
     const blocks = blockSpans(programs).map(b => {
       const end = new Date(b.start); end.setDate(end.getDate() + b.weeks * 7 - 1);
       return {id: b.id, name: b.name, start: isoDate(b.start), end: isoDate(end), weeks: b.weeks, builtIn: b.id === HLM_SPAN.id};
     });
     const invalid = Object.entries(programs).map(([id, p]) => ({id, name: p?.name, errors: validateProgram(id, p)})).filter(x => x.errors.length);
-    const orm = {...DEFAULT_1RM, ...(settings || {})};
-    return text({blocks, invalid, oneRepMaxKg: {squat: orm.s, bench: orm.b, deadlift: orm.d}});
+    return text({blocks, invalid});
   });
 
   server.registerTool('get_program', {
     title: 'Get a program',
-    description: 'Returns one uploaded program document by id (from list_blocks). The built-in HLM block ("hlm") has no document: '
-      + 'its loads are calculated inside the app.',
+    description: 'Returns one program document by id (from list_blocks), the HLM block ("hlm") included.',
     inputSchema: {id: z.string().describe('Program id from list_blocks')},
     annotations: {readOnlyHint: true},
   }, async ({id}) => {

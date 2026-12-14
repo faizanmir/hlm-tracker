@@ -1,16 +1,15 @@
-// The Week log tab: praise, progress charts across the block, the main-lift table and the weekly check-in.
+// The Week log tab: the plan's progress charts across the block, the main-lift table and the weekly check-in.
 import type {ReactNode} from 'react';
 import type {CheckinField} from '../../program.js';
 import {dstr} from '../../program.js';
 import type {Block} from '../model/block';
-import {phaseLabel} from '../model/block';
 import {DAY_NAMES, dateOf} from '../model/dates';
 import {fmt, fmtSet, scaleRange} from '../model/format';
 import type {Logs, WeekLog as WeekDoc} from '../model/logs';
 import type {WeekStats} from '../model/stats';
 import {weekStats} from '../model/stats';
 import {chartViews, metricValue, planViews} from '../model/views';
-import {weekLiftTable, weekPraise} from '../model/weeklog';
+import {weekLiftTable} from '../model/weeklog';
 import {BarChart, LineChart} from './Charts';
 import {DraftField} from './DraftField';
 
@@ -24,7 +23,6 @@ export interface WeekLogProps {
   block: Block;
   logs: Logs;
   week: number;
-  todayWeek: number;
   /** The week's check-in document, or undefined when nothing is logged. */
   checkin: WeekDoc | undefined;
   actions: WeekLogActions;
@@ -34,7 +32,7 @@ export function WeekLog(p: WeekLogProps) {
   const {block, week: w} = p, k = block.wk(w);
   const range = `${DAY_NAMES[0]} ${dstr(dateOf(block.start, w, 0))} – ${DAY_NAMES[6]} ${dstr(dateOf(block.start, w, 6))}`;
   return <>
-    <div className={'head ph-' + k.ph}><div className="eyebrow">{range}<span className="chip">{phaseLabel(k)}</span></div>
+    <div className="head"><div className="eyebrow">{range}<span className="chip">{k.label}</span></div>
       <h2>Week {w} log</h2>
       {block.series.length > 0 && <p className="rule">Main lifts fill in from the heaviest ticked set of each session.</p>}</div>
     <Progress {...p} />
@@ -43,13 +41,11 @@ export function WeekLog(p: WeekLogProps) {
   </>;
 }
 
-function Progress({block, logs, week, todayWeek}: WeekLogProps) {
+function Progress({block, logs, week}: WeekLogProps) {
   const st: WeekStats[] = Array.from({length: block.weeks}, (_, i) => weekStats(block, logs, i + 1));
-  const pr = weekPraise(block, logs, week, todayWeek);
   const common = {weeks: block.weeks, selected: week};
   const charts = chartViews(block, planViews(block));
   return <>
-    <div className="card praise"><p className="big">{pr.big}</p>{pr.lines.length > 0 && <ul>{pr.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}</div>
     {charts.length > 0 && <div className="card"><h3>Block progress</h3><div className="charts">
       {charts.map((c, i) => <Chart key={i} title={c.title}>{c.type === 'bar'
         // A week with nothing logged has no bar.
@@ -69,9 +65,9 @@ function LiftTable({block, logs, week}: WeekLogProps) {
   const t = weekLiftTable(block, logs, week);
   if (!t.rows.length) return null;
   return <div className="card tbl"><table>
-    <thead><tr><th>Lift</th><th className="num">Target</th><th className="num">Done</th>{t.extraFields.map(f => <th key={f.id}>{f.label}</th>)}</tr></thead>
+    <thead><tr><th>Lift</th><th className="num">Best set</th>{t.extraFields.map(f => <th key={f.id}>{f.label}</th>)}</tr></thead>
     <tbody>{t.rows.map(r => <tr key={r.series}>
-      <td>{r.series} ({DAY_NAMES[r.day]})</td><td className="num">{r.target != null ? fmt(r.target) : 'Singles'}</td>
+      <td>{r.series} ({DAY_NAMES[r.day]})</td>
       <td className="num">{fmtSet(r.best)}</td>{r.extras.map((v, i) => <td key={i}>{v || '–'}</td>)}
     </tr>)}</tbody>
   </table></div>;

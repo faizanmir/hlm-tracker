@@ -1,25 +1,16 @@
 // A block is one dated plan, in the shape every view reads. It holds no data of its own beyond the plan.
-import {DEFAULT_FIELDS, LOG_KEY, PHASES, parseDate, resolveLoad} from '../../program.js';
-import type {CheckinField, ExtraField, Load, LogKey, Phase, Plan, PlanItem, SetField} from '../../program.js';
+import {DEFAULT_FIELDS, isObj, LOG_KEY, parseDate} from '../../program.js';
+import type {CheckinField, ExtraField, LogKey, Plan, SetField} from '../../program.js';
 import {DAY_IDS, weekDayOf} from './dates';
-
-/** Where the block came from: a version 2 plan, or a version 1 program upgraded on read. */
-export type BlockSource = 'plan' | 'v1';
 
 export interface WeekInfo {
   label: string;
-  ph: Phase;
-  n?: number;
-  deload: boolean;
-  test: boolean;
   rule: string;
   scheme: string;
 }
 export interface BlockSet {
-  /** The load as shown: a number, text, or null when its reference value is not set yet. */
-  load: number | string | null | undefined;
-  /** The load as the plan wrote it. */
-  spec: Load | undefined;
+  /** The load as the plan wrote it: a number or text. An old percent load is not worked out and shows as no load. */
+  load: number | string | undefined;
   reps: number | string | undefined;
   time: number | string | undefined;
   distance: number | string | undefined;
@@ -33,7 +24,6 @@ export interface BlockItem {
   note: string;
   track: string | null;
   singles: boolean;
-  estimate: string | null;
   extra: ExtraField[];
   fields: SetField[];
   /** Log keys that must all hold a value for the set to tick itself: every field except RPE. */
@@ -53,7 +43,6 @@ export interface Block {
   start: Date;
   weeks: number;
   plan: Plan;
-  source: BlockSource;
   units: 'kg' | 'lb';
   distanceUnit: 'km' | 'mi' | 'm';
   series: string[];
@@ -81,18 +70,15 @@ export function trackSeries(plan: Plan): string[] {
  * The block for a valid version 2 plan. `legacyIds` is true only for the HLM block while its logs still live at
  * their original unprefixed IDs (w4-mon, w4).
  */
-export function planBlock(id: string, plan: Plan, source: BlockSource, legacyIds = false): Block {
+export function planBlock(id: string, plan: Plan, legacyIds = false): Block {
   const meta = (w: number): WeekInfo => {
     const m = (plan.weekMeta || {})[w] || {};
-    const k: WeekInfo = {label: m.label || 'Week ' + w, ph: m.ph && PHASES.includes(m.ph) ? m.ph : 'vol', deload: !!m.deload,
-      test: !!m.test, rule: m.rule || '', scheme: m.scheme || ''};
-    if (Number.isInteger(m.n)) k.n = m.n;
-    return k;
+    return {label: m.label || 'Week ' + w, rule: m.rule || '', scheme: m.scheme || ''};
   };
   const items = Object.values(plan.days).flatMap(d => (d.type === 'train' ? d.items || [] : []));
   const has = (f: SetField) => items.some(it => (it.fields || DEFAULT_FIELDS).includes(f));
   return {
-    id, name: plan.name, prefix: legacyIds ? '' : id + '~', start: parseDate(plan.start) as Date, weeks: plan.weeks, plan, source,
+    id, name: plan.name, prefix: legacyIds ? '' : id + '~', start: parseDate(plan.start) as Date, weeks: plan.weeks, plan,
     units: plan.units, distanceUnit: plan.distanceUnit || 'km', series: trackSeries(plan), checkin: plan.checkin || [],
     has: {volume: has('load') && has('reps'), distance: has('distance'), time: has('time')},
     wk: meta, rule: w => meta(w).rule, scheme: w => meta(w).scheme, warmup: day => day.warmup || plan.warmup || [],
@@ -103,8 +89,8 @@ export function planBlock(id: string, plan: Plan, source: BlockSource, legacyIds
       return {type: 'train', title: x.title || 'Training', warmup: x.warmup, items: (x.items || []).map(it => {
         const fields = it.fields || DEFAULT_FIELDS;
         return {id: it.id, name: it.name, rpe: it.rpe || '', note: it.note || '', track: it.track || null, singles: !!it.singles,
-          estimate: it.estimate || null, extra: it.extra || [], fields, need: fields.filter(f => f !== 'rpe').map(f => LOG_KEY[f]),
-          sets: it.sets.map(st => ({load: resolveLoad(st.load, plan), spec: st.load, reps: st.reps, time: st.time,
+          extra: it.extra || [], fields, need: fields.filter(f => f !== 'rpe').map(f => LOG_KEY[f]),
+          sets: it.sets.map(st => ({load: isObj(st.load) ? undefined : st.load as number | string | undefined, reps: st.reps, time: st.time,
             distance: st.distance, rpe: st.rpe, opt: !!st.opt}))};
       })};
     },
@@ -133,30 +119,11 @@ export function nextFreeMonday(list: Pick<Block, 'start' | 'weeks'>[], today: Da
   return t;
 }
 
-export function phaseLabel(k: Pick<WeekInfo, 'n' | 'label'>): string {
-  return (k.n != null ? 'Phase ' + k.n + ' ' : '') + k.label;
-}
-
-/** Day index and heaviest numeric target of a tracked series in week w. load is null on a singles day. */
-export function seriesTarget(block: Block, w: number, name: string): {d: number; load: number | null} | null {
+/** Day index of the first session of a tracked series in week w, or null when it isn't trained that week. */
+export function seriesDay(block: Block, w: number, name: string): number | null {
   for (let d = 0; d < 7; d++) {
     const day = block.day(w, d);
-    if (day.type !== 'train') continue;
-    const ex = day.items.filter(e => e.track === name);
-    if (!ex.length) continue;
-    if (ex.some(e => e.singles)) return {d, load: null};
-    const v = ex.flatMap(e => e.sets.map(x => x.load)).filter((x): x is number => typeof x === 'number');
-    return {d, load: v.length ? Math.max(...v) : null};
+    if (day.type === 'train' && day.items.some(e => e.track === name)) return d;
   }
   return null;
-}
-
-/** Every exercise in the plan with its week number, in plan order. */
-export function planItems(plan: Plan): {w: number; it: PlanItem}[] {
-  const out: {w: number; it: PlanItem}[] = [];
-  for (const [k, d] of Object.entries(plan.days)) {
-    const w = +/^w(\d+)/.exec(k)![1];
-    if (d.type === 'train') for (const it of d.items || []) out.push({w, it});
-  }
-  return out;
 }

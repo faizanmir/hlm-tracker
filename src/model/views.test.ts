@@ -2,9 +2,9 @@ import {describe, expect, test} from 'vitest';
 import {planBlock} from './block';
 import type {WeekStats} from './stats';
 import {testPlan} from './test-plan';
-import {builtInViews, chartViews, metricValue, parseMetric, planViews} from './views';
+import {chartViews, metricValue, parseMetric, planViews} from './views';
 
-const block = planBlock('t', testPlan(), 'plan');
+const block = planBlock('t', testPlan());
 const week = (over: Partial<WeekStats> = {}): WeekStats => ({total: 10, done: 0, pct: 0, vol: 0, dist: 0, mins: 0, top: {}, ck: {}, ...over});
 
 test('metrics parse into totals, tracks and check-in fields', () => {
@@ -39,12 +39,7 @@ describe('chartViews', () => {
 describe('planViews', () => {
   test('the plan\'s own views win', () => {
     const p = testPlan(); p.views = {charts: [{title: 'Only this', metrics: ['sets']}]};
-    expect(planViews(planBlock('t', p, 'plan'))).toEqual(p.views);
+    expect(planViews(planBlock('t', p))).toEqual(p.views);
   });
-  test('without views, the charts and rows the app has always shown', () => {
-    const v = planViews(block);
-    expect(v).toEqual(builtInViews(block));
-    expect(v.charts!.map(c => c.title)).toEqual(['Sets done', 'Volume (kg × reps)', 'Distance (km)', 'Time (min)', 'Top set per main lift (kg)', 'Bodyweight (kg)', 'Recovery markers (1–5)']);
-    expect(v.compare!.map(r => r.metric)).toEqual(['sets', 'volume', 'distance', 'time', 'top:Bench', 'top:Row', 'checkin:bw', 'checkin:sleep']);
-  });
+  test('without views, no charts and no comparisons', () => expect(planViews(block)).toEqual({}));
 });
