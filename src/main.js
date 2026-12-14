@@ -11,6 +11,7 @@ import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extr
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
+import {sharedView,rulesView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -248,13 +249,15 @@ function renderBlockHeader(list){
   if(list.length<2){if(pk)pk.remove();return}
   if(!pk){pk=document.createElement('select');pk.id='bpick';pk.setAttribute('aria-label','Block');pk.style.width='auto';h1.after(pk)}
   pk.innerHTML=list.map(b=>`<option value="${esc(b.id)}"${b.id===B.id?' selected':''}>${esc(b.name)} · ${dstr(b.start)}</option>`).join('')}
+// #app is shared: React renders the tabs that have moved to it, the string renderers the rest.
+const appView=sharedView(document.getElementById('app'));
 function render(){
   const v=S.view;
   const gated=!CONFIGURED||!S.user;
   document.querySelector('.tabs').hidden=gated;
-  if(gated){$('weeks').hidden=true;$('days').hidden=true;$('app').innerHTML=renderGate();return}
+  if(gated){$('weeks').hidden=true;$('days').hidden=true;appView.release();$('app').innerHTML=renderGate();return}
   const {list}=allBlocks();
-  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();$('app').innerHTML=renderEmpty();return}
+  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();appView.release();$('app').innerHTML=renderEmpty();return}
   applyBlock(pickBlock(list));renderBlockHeader(list);
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
@@ -266,11 +269,9 @@ function render(){
     dh+=`<button class="${cls}" id="dy-${d}" data-day="${d}" aria-pressed="${v.day===d}"><b>${DAYN[d]}</b><span>${dt.getDate()} ${MON[dt.getMonth()]}</span><i></i></button>`}
     $('days').innerHTML=dh;$('days').hidden=false}else $('days').hidden=true;
   const app=$('app');
-  if(v.tab==='train')app.innerHTML=renderDay(v.week,v.day);
-  else if(v.tab==='week')app.innerHTML=renderWeekLog(v.week);
-  else if(v.tab==='compare')app.innerHTML=renderCompare();
-  else if(v.tab==='block')app.innerHTML=renderBlock();
-  else app.innerHTML=renderRules();
+  if(v.tab==='train'||v.tab==='week'||v.tab==='compare'||v.tab==='block'){appView.release();
+    app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):v.tab==='week'?renderWeekLog(v.week):v.tab==='compare'?renderCompare():renderBlock()}
+  else appView.show(rulesView(B));
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
 }
 
@@ -423,12 +424,6 @@ function renderGate(){
   if(!S.authReady)return `<div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
   return `<div class="head"><h2>Sign in to load your logs</h2></div><div class="card restcard"><p>Your training log is private to your Google account and syncs across devices.</p><button class="btn" id="signin">Sign in with Google</button></div>`;
 }
-// The plan's rules and notes. An item's first line is the rule; further lines are shown smaller underneath.
-function renderRules(){const secs=B.plan.sections||[];
-  let h=`<div class="head"><div class="eyebrow">${esc(B.name)}</div><h2>Rules and notes</h2></div>`;
-  if(!secs.length)return h+`<div class="card"><p class="muted" style="margin:0">This plan has no rules or notes.</p></div>`;
-  return h+secs.map(sec=>`<div class="card"><h3>${esc(sec.title)}</h3><ol class="ol">${sec.items.map(t=>{const [first,...rest]=t.split('\n');
-    return `<li>${esc(first)}${rest.length?`<span>${esc(rest.join(' '))}</span>`:''}</li>`}).join('')}</ol></div>`).join('')}
 
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
