@@ -243,6 +243,7 @@ test('program_format explains final loads, views, rest times, readiness and the 
   assert.match(f, /rest\?: seconds to rest after each set/);
   assert.match(f, /readiness\?: \[same shape as checkin\]/);
   assert.match(f, /records\?: \[track\]/);
+  assert.match(f, /a lastChange inside the document is ignored/);
   assert.match(f, /Percentages are not accepted/);
   assert.match(f, /views\?:/);
   assert.match(f, /keep the ids of exercises that were logged/);
@@ -307,6 +308,39 @@ test('the example plan in program_format can be saved as it is', async () => {
   assert.equal(r.saved, 'example');
   assert.equal(programStore.example.views.charts[0].title, 'Sets done');
   delete programStore.example;
+  await client.close();
+});
+
+test('save_program records a reason as lastChange; a save without one clears it, and a lastChange in the document is ignored', async () => {
+  const client = await connected();
+  const plan = {...WINTER, name: 'Reasoned', start: '2027-10-04'};
+  await call(client, 'save_program', {id: 'reasoned', program: plan});
+  assert.equal(programStore.reasoned.lastChange, undefined, 'a new block without a reason has none');
+  const r = await call(client, 'save_program', {id: 'reasoned', program: {...plan, lastChange: {at: 'x', reason: 'forged'}}, reason: 'W2 bench -2.5 kg: W1 top set RPE 9.5'});
+  assert.equal(r.isError, false, r.body);
+  assert.deepEqual(programStore.reasoned.lastChange, {at: new Date(clock).toISOString(), reason: 'W2 bench -2.5 kg: W1 top set RPE 9.5'});
+  await call(client, 'save_program', {id: 'reasoned', program: {...plan, lastChange: {at: 'x', reason: 'forged'}}});
+  assert.equal(programStore.reasoned.lastChange, undefined, 'cleared, and the forged one ignored');
+  for (const bad of ['', '   ', 'x'.repeat(301)])
+    assert.equal((await call(client, 'save_program', {id: 'reasoned', program: plan, reason: bad})).isError, true, JSON.stringify(bad));
+  delete programStore.reasoned;
+  await client.close();
+});
+
+test('the review_week prompt is listed and gives the steps, with today, the block and the week', async () => {
+  const client = await connected();
+  const {prompts} = await client.listPrompts();
+  assert.deepEqual(prompts.map(p => p.name), ['review_week']);
+  const named = await client.getPrompt({name: 'review_week', arguments: {block_id: 'hlm', week: '4'}});
+  const t = named.messages[0].content.text;
+  assert.equal(named.messages[0].role, 'user');
+  assert.match(t, new RegExp(`Today is ${new Date(clock).toISOString().slice(0, 10)}`));
+  assert.match(t, /Block: "hlm"\. Week: week 4\./);
+  for (const step of [/get_profile, get_program/, /ready in each session/, /plan's own rules/, /Keep exercise ids unchanged/, /Only when I agree, call save_program/])
+    assert.match(t, step);
+  const plain = (await client.getPrompt({name: 'review_week', arguments: {}})).messages[0].content.text;
+  assert.match(plain, /Block: the one running today \(call list_blocks\)\. Week: the last week with logged sessions\./);
+  await assert.rejects(client.getPrompt({name: 'review_week', arguments: {week: 'four'}}));
   await client.close();
 });
 

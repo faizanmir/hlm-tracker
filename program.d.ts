@@ -78,6 +78,8 @@ export interface Plan {
   readiness?: CheckinField[];
   weekMeta?: Record<string, WeekMeta>;
   views?: PlanViews;
+  /** Set by the MCP save_program from its reason; shown in the app. */
+  lastChange?: { at: string; reason: string };
   days: Record<string, PlanDay>;
 }
 /** "sets" | "volume" | "distance" | "time" | "top:<track>" | "checkin:<id>" */

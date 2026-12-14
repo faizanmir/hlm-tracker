@@ -112,6 +112,7 @@ export function parsePlanJSON(text){
 //      rest?: seconds to rest after each set (0-1800); the app starts a rest timer when a set is ticked,
 //      sets: [{load?, reps?, time?, distance?, rpe?, rest?: seconds, overrides the exercise's rest, opt?: true if optional}]}]}}}
 //    (lists hold objects, not lists: Firestore cannot store an array directly inside an array)
+// lastChange?: {at: ISO time, reason} is written by the MCP save_program from its reason argument, never from the document.
 // load: a number in units, or text. time: seconds or text ("20:00"). distance: a number in distanceUnit, or text.
 // reps: a number or text ("8-10", "30s"). Days that are not listed are rest days.
 // validatePlanV2 still accepts the old fields refs, rounding, rpeTable, estimate, percent loads {pct, of, plus} and

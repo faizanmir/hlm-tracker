@@ -44,6 +44,7 @@ Day keys are w{week}-{mon|tue|wed|thu|fri|sat|sun}. Days not listed are rest day
 Exercise ids are lowercase letters, digits and dashes, unique within a day.
 Logged sets are matched to exercises by id: when editing a block that already has logs, keep the ids of exercises that were logged.
 Blocks may not overlap in dates.
+lastChange: {at, reason} is set by save_program from its reason argument; a lastChange inside the document is ignored.
 No longer accepted: version 1 programs, refs, rounding, rpeTable, estimate, and weekMeta ph, n, deload and test.
 
 Example plan:
@@ -96,6 +97,15 @@ export function createMcpServer({uid, data, now}) {
     return text({block_id, week: week ?? null, sessions: logsOf(block_id, sessions, week), weeks: logsOf(block_id, weeks, week)});
   });
 
+  server.registerPrompt('review_week', {
+    title: 'Review my training week',
+    description: 'Compares a logged week with the plan and its rules, and proposes changes to the next week. Saves only after you agree.',
+    argsSchema: {
+      block_id: z.string().optional().describe('Block id from list_blocks; default: the block running today'),
+      week: z.string().regex(/^\d{1,2}$/).optional().describe('Week to review, e.g. 4; default: the last week with logged sessions'),
+    },
+  }, ({block_id, week}) => ({messages: [{role: 'user', content: {type: 'text', text: reviewWeekText(new Date(now()), block_id, week)}}]}));
+
   server.registerTool('program_format', {
     title: 'Program format',
     description: 'Explains the program document format with an example plan, and the rules save_program checks. Read this before writing a program.',
@@ -106,13 +116,20 @@ export function createMcpServer({uid, data, now}) {
     title: 'Save a program',
     description: 'Creates or replaces a training block in the tracker: give its id and the program (a JSON document, see program_format). '
       + 'The program is validated and checked for date overlap with other blocks; nothing is saved if there are errors. '
-      + 'A replaced program is kept in its version history and can be restored.',
+      + 'A replaced program is kept in its version history and can be restored. When changing a running block, give a reason.',
     inputSchema: {
       id: z.string().describe('Program id: 1-40 lowercase letters, digits or dashes, e.g. spring-block-2027'),
       program: z.record(z.string(), z.any()).describe('Program document'),
+      reason: z.string().trim().min(1).max(300).optional()
+        .describe('Why the plan changed, in one line tied to what was logged, e.g. "W5 bench -2.5 kg: W4 top set was RPE 9.5, planned 8". '
+          + 'The app shows it to the lifter. Leave it out for a new block.'),
     },
     annotations: {destructiveHint: true},
-  }, async ({id, program: doc}) => {
+  }, async ({id, program, reason}) => {
+    // lastChange is written here, never taken from the document: a save without a reason clears an older one.
+    const doc = {...program};
+    delete doc.lastChange;
+    if (reason) doc.lastChange = {at: new Date(now()).toISOString(), reason};
     const outdated = strictPlanErrors(doc);
     if (outdated.length) return failure('Not saved. Problems:\n' + outdated.join('\n'));
     const programs = await data.programs(uid);
@@ -182,3 +199,21 @@ export function createMcpServer({uid, data, now}) {
 
   return server;
 }
+
+// The review_week prompt: the steps for Claude to compare a week with the plan and propose the next one.
+export function reviewWeekText(today, blockId, week) {
+  return [
+    `Review my training week in trackr and propose changes to the next week. Today is ${today.toISOString().slice(0, 10)}.`,
+    `Block: ${blockId ? `"${blockId}"` : 'the one running today (call list_blocks)'}. Week: ${week ? `week ${week}` : 'the last week with logged sessions'}.`,
+    '',
+    '1. Call get_profile, get_program for the block, and get_logs for that week and the week before.',
+    '2. Compare what I logged with what the plan prescribed, per exercise: loads, reps and RPE against the targets, sets skipped or added. '
+      + 'Read my daily readiness answers (ready in each session), the weekly check-in and my session notes.',
+    '3. Apply the plan\'s own rules: its sections and the week rules in weekMeta. If the plan has no rules for adjusting, say so, '
+      + 'and name the conservative rule you use instead.',
+    '4. Propose changes to the next week only: final loads, reps and sets per exercise, each with one line of reason tied to a logged number. '
+      + 'Keep exercise ids unchanged and leave past weeks as they are. Give final numbers: no percentages, no estimated maxes.',
+    '5. Wait for my answer. Only when I agree, call save_program with the whole updated plan and a one-line reason.',
+  ].join('\n');
+}
+
