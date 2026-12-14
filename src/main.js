@@ -11,6 +11,7 @@ import {sessionId,weekId,logsOf,merge,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {restAfterTick,addRestTime} from "./model/rest";
 import {recordsFor} from "./model/records";
+import {planChange,withDismissed} from "./model/change";
 import {browserRestDevice,browserClock} from "./restDevice";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
@@ -105,6 +106,12 @@ async function importJSON(file){
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
 const logs=()=>logsOf(B,D.sessions,D.weeks);
 const weekStats=w=>stats.weekStats(B,logs(),w);
+// The plan's last change through MCP, until dismissed on this device (localStorage, newest 20 dismissals).
+const SEEN_KEY='trackr-seen-changes';
+function seenChanges(){try{const v=JSON.parse(localStorage.getItem(SEEN_KEY)||'[]');return Array.isArray(v)?v:[]}catch(e){console.warn('Dismissed plan changes unreadable, showing them again:',e.message);return []}}
+function changeBanner(){
+  const c=planChange(B.id,B.plan.lastChange);if(!c||seenChanges().includes(c.key))return null;
+  return {change:c,onDismiss:()=>{try{localStorage.setItem(SEEN_KEY,JSON.stringify(withDismissed(seenChanges(),c.key)))}catch(e){console.warn('Could not remember the dismissal:',e.message)}render()}}}
 // Records for the selected plan's record tracks, from every usable block's logs.
 const records=()=>recordsFor(allBlocks().list.map(b=>({block:b,logs:logsOf(b,D.sessions,D.weeks)})),(B.plan.views||{}).records||[]);
 // ---------- Render ----------
@@ -198,7 +205,7 @@ function content(v){
   if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),records:records(),actions:weekLogActions});
   if(v.tab==='records')return recordsView({blockName:B.name,records:records()});
   if(v.tab==='compare')return compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek});
-  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,records:records(),actions:trainActions});
+  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,records:records(),actions:trainActions},changeBanner());
 }
 
 async function saveUpload(){

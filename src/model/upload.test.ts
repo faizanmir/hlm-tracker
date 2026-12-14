@@ -73,3 +73,9 @@ test('the summary counts training days, exercises and sets, and gives the last d
   if (!r.ok) throw new Error(r.errors.join());
   expect(uploadSummary(r.program)).toMatchObject({weeks: 1, end: new Date(2027, 2, 7), trainingDays: 3, exercises: 4, sets: 9});
 });
+
+test('an uploaded file never carries a lastChange over', () => {
+  const r = checkUpload({...draft(), text: JSON.stringify({...PLAN_TEMPLATE, lastChange: {at: '2026-12-14T08:00:00Z', reason: 'old'}})}, [], []);
+  expect(r.ok).toBe(true);
+  expect('program' in r && 'lastChange' in r.program).toBe(false);
+});

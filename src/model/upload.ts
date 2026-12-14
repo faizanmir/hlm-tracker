@@ -26,7 +26,9 @@ export type UploadCheck =
 export function checkUpload(u: UploadDraft, blocks: BlockSpan[], programIds: string[]): UploadCheck {
   const r = parsePlanJSON(u.text);
   if (r.errors.length || !isObj(r.program)) return {ok: false, errors: r.errors};
+  // lastChange records a save through MCP: an uploaded file never carries one over.
   const program = {...r.program, name: u.name.trim(), start: u.start} as Plan;
+  delete program.lastChange;
   const id = programId(u.name, u.start);
   const errors = strictPlanErrors(program).concat(validateProgram(id, program), overlapErrors(id, program, blocks));
   const replaces = programIds.includes(id);

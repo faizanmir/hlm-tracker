@@ -13,6 +13,8 @@ import {Gate} from './Gate';
 import type {GateProps} from './Gate';
 import {Profile} from './Profile';
 import type {ProfileProps} from './Profile';
+import {ChangeBanner} from './ChangeBanner';
+import type {PlanChange} from '../model/change';
 import {RecordsTab} from './RecordsTab';
 import type {RecordsTabProps} from './RecordsTab';
 import {RestTimer} from './RestTimer';
@@ -43,7 +45,8 @@ export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;
 export const emptyView = (props: EmptyStateProps) => <EmptyState {...props} />;
 export const compareView = (props: CompareTabProps) => <CompareTab {...props} />;
 export const weekLogView = (props: WeekLogProps) => <WeekLog {...props} />;
-export const trainDayView = (props: TrainDayProps) => <TrainDay {...props} />;
+export const trainDayView = (props: TrainDayProps, change: {change: PlanChange; onDismiss(): void} | null = null) =>
+  <>{change && <ChangeBanner {...change} />}<TrainDay {...props} /></>;
 export const profileView = (props: ProfileProps) => <Profile {...props} />;
 export const recordsView = (props: RecordsTabProps) => <RecordsTab {...props} />;
 export const restTimerView = (props: RestTimerProps) => <RestTimer {...props} />;
