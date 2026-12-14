@@ -107,6 +107,8 @@ export function createStore({timers, isOnline, warn = () => {}}: StoreDeps) {
       } else data[col][ch.id] = d;
     }
     if (!fromCache && idle()) setStatus('Synced');
+    // Metadata-only snapshots (the server confirming the cache, a write acknowledged) change no data: no redraw.
+    if (!changes.length && loaded.has(col)) return;
     loaded.add(col);
     changeListeners.forEach(l => l());
   }

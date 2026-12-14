@@ -187,6 +187,26 @@ describe('sync status', () => {
     expect(statuses).toEqual(['Syncing…', 'Synced']);
   });
 
+  test('Synced when the server confirms the cached data with no document changes', () => {
+    r.emit('weeks', [{type: 'added', id: 'b~w1', data: {bw: '80'}}], true);
+    expect(store.status).toBe('Syncing…');
+    r.emit('weeks', []);
+    expect(store.status).toBe('Synced');
+    expect(store.data.weeks['b~w1']).toEqual({bw: '80'});
+  });
+
+  test('a snapshot with no document changes redraws only when it is the first for its collection', () => {
+    let redraws = 0;
+    store.subscribe(() => redraws++);
+    r.emit('weeks', [], true);
+    expect(redraws).toBe(1);
+    r.emit('weeks', []);
+    r.emit('weeks', []);
+    expect(redraws).toBe(1);
+    r.emit('weeks', [{type: 'added', id: 'b~w1', data: {bw: '80'}}]);
+    expect(redraws).toBe(2);
+  });
+
   test('Saving… on an edit, Saved once the write lands', async () => {
     store.patch('weeks', 'w', {bw: '80'});
     expect(store.status).toBe('Saving…');
