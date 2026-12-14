@@ -45,6 +45,23 @@ test('estimate needs a known ref and an rpeTable', () => {
   assert.match(validatePlanV2('base', q).join(), /estimate refers to "nope"/);
 });
 
+test('rest is whole seconds from 0 to 1800, on an exercise or on one set', () => {
+  const p = plan();
+  p.days['w1-mon'].items[0].rest = 180;
+  p.days['w1-mon'].items[0].sets[0].rest = 0;
+  p.days['w1-mon'].items[1].sets[0].rest = 1800;
+  assert.deepEqual(validatePlanV2('base', p), []);
+  for (const bad of [-1, 1801, 90.5, '3 min', null]) {
+    const q = plan();
+    q.days['w1-mon'].items[0].rest = bad;
+    q.days['w1-mon'].items[1].sets[0].rest = bad;
+    const e = validatePlanV2('base', q).join('\n');
+    if (bad === null) { assert.equal(e, '', 'null means no rest time'); continue; }
+    assert.match(e, /w1-mon exercise 1: rest must be a whole number of seconds from 0 to 1800/, String(bad));
+    assert.match(e, /w1-mon exercise 2 set 1: rest must be a whole number of seconds from 0 to 1800/, String(bad));
+  }
+});
+
 test('a choice extra field needs options', () => {
   const p = plan(); p.days['w1-mon'].items[0].extra = [{id: 'speed', label: 'Bar speed', type: 'choice'}];
   assert.match(validatePlanV2('base', p).join(), /options for a choice/);

@@ -15,6 +15,8 @@ export interface PlanSet {
   time?: number | string;
   distance?: number | string;
   rpe?: number | string;
+  /** Seconds to rest after this set; overrides the exercise's rest. */
+  rest?: number;
   opt?: boolean;
 }
 export interface ExtraField { id: string; label: string; type: 'text' | 'choice'; options?: string[] }
@@ -28,6 +30,8 @@ export interface PlanItem {
   estimate?: string;
   fields?: SetField[];
   extra?: ExtraField[];
+  /** Seconds to rest after each set, 0-1800. */
+  rest?: number;
   sets: PlanSet[];
 }
 export interface PlanDay {

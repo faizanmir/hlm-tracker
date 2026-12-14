@@ -235,12 +235,30 @@ async function connected() {
 const WINTER = {version: 2, name: 'Winter base', start: '2027-01-04', weeks: 1, units: 'kg',
   days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', track: 'Bench', sets: [{load: 87.5, reps: 5}]}]}}};
 
-test('program_format explains final loads, views and the id rule', async () => {
+test('program_format explains final loads, views, rest times and the id rule', async () => {
   const client = await connected();
   const f = (await call(client, 'program_format')).body;
+  assert.match(f, /rest\?: seconds to rest after each set/);
   assert.match(f, /Percentages are not accepted/);
   assert.match(f, /views\?:/);
   assert.match(f, /keep the ids of exercises that were logged/);
+  await client.close();
+});
+
+test('a plan with rest times is saved through MCP, and a bad rest time is refused, naming where', async () => {
+  const client = await connected();
+  const withRest = structuredClone({...WINTER, name: 'Rested', start: '2027-09-06'});
+  const day = Object.values(withRest.days).find(d => d.type === 'train');
+  day.items[0].rest = 180;
+  day.items[0].sets[0].rest = 240;
+  const ok = await call(client, 'save_program', {id: 'rested', program: withRest});
+  assert.equal(ok.isError, false, ok.body);
+  assert.equal(Object.values(programStore.rested.days).find(d => d.type === 'train').items[0].rest, 180);
+  day.items[0].rest = '3 min';
+  const bad = await call(client, 'save_program', {id: 'rested', program: withRest});
+  assert.equal(bad.isError, true);
+  assert.match(bad.body, /exercise 1: rest must be a whole number of seconds from 0 to 1800/);
+  delete programStore.rested;
   await client.close();
 });
 

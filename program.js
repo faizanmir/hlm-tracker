@@ -73,8 +73,8 @@ export const PLAN_TEMPLATE={version:2,name:'Next block',start:'2027-01-04',weeks
     compare:[{label:'Sets done',metric:'sets'},{label:'Bench top set',metric:'top:Bench'},{label:'Squat top set',metric:'top:Squat'},{label:'Sleep',metric:'checkin:sleep'}]},
   days:{
     'w1-mon':{type:'train',title:'Upper',items:[
-      {id:'bench',name:'Bench Press',track:'Bench',rpe:'7-8',note:'2ct pause',extra:[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']}],
-        sets:[{load:90,reps:5},{load:77.5,reps:5},{load:77.5,reps:5}]},
+      {id:'bench',name:'Bench Press',track:'Bench',rpe:'7-8',note:'2ct pause',rest:180,extra:[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']}],
+        sets:[{load:90,reps:5,rest:240},{load:77.5,reps:5},{load:77.5,reps:5}]},
       {id:'row',name:'T-bar row',sets:[{load:'RPE 8',reps:10},{load:'RPE 8',reps:10},{load:'RPE 8',reps:10}]}]},
     'w1-wed':{type:'recovery',title:'Active recovery',text:'20-30 min easy cardio and stretching.'},
     'w1-thu':{type:'train',title:'Run',items:[{id:'run',name:'Easy run',fields:['time','distance','rpe'],sets:[{time:1800,distance:5,rpe:6}]}]},
@@ -104,7 +104,8 @@ export function parsePlanJSON(text){
 //      singles?: true for heavy singles,
 //      fields?: subset of ["load","reps","time","distance","rpe"]   what is logged per set; default load, reps, rpe,
 //      extra?: [{id, label, type:"text"|"choice", options?:[text]}]   per-exercise notes, e.g. bar speed,
-//      sets: [{load?, reps?, time?, distance?, rpe?, opt?: true if optional}]}]}}}
+//      rest?: seconds to rest after each set (0-1800); the app starts a rest timer when a set is ticked,
+//      sets: [{load?, reps?, time?, distance?, rpe?, rest?: seconds, overrides the exercise's rest, opt?: true if optional}]}]}}}
 //    (lists hold objects, not lists: Firestore cannot store an array directly inside an array)
 // load: a number in units, or text. time: seconds or text ("20:00"). distance: a number in distanceUnit, or text.
 // reps: a number or text ("8-10", "30s"). Days that are not listed are rest days.
@@ -159,6 +160,8 @@ const UNITS=['kg','lb'],DIST_UNITS=['km','mi','m'],CHECKIN_TYPES=['number','scal
 const isText=v=>typeof v==='string'&&v.trim()!=='';
 const isTextList=v=>Array.isArray(v)&&v.every(t=>typeof t==='string');
 const posNum=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+const isRest=v=>Number.isInteger(v)&&v>=0&&v<=1800;
+const REST_RULE='rest must be a whole number of seconds from 0 to 1800';
 // Path of the first list that sits directly inside another list, or null. Firestore rejects such documents.
 function nestedListAt(v,path){
   if(Array.isArray(v)){for(let i=0;i<v.length;i++){const at=`${path}[${i}]`;if(Array.isArray(v[i]))return at;const x=nestedListAt(v[i],at);if(x)return x}return null}
@@ -231,10 +234,12 @@ export function validatePlanV2(id,p){
         if(!Array.isArray(it.extra))e.push(`${at}: extra must be a list`);
         else it.extra.forEach((x,j)=>{if(!isObj(x)||!REF_ID.test(x.id||'')||!isText(x.label)||!EXTRA_TYPES.includes(x.type)||(x.type==='choice'&&!(isTextList(x.options)&&x.options.length)))
           e.push(`${at} extra ${j+1}: needs id, label, type text or choice, and options for a choice`)})}
+      if(it.rest!=null&&!isRest(it.rest))e.push(`${at}: ${REST_RULE}`);
       if(!Array.isArray(it.sets)||!it.sets.length||it.sets.length>50){e.push(`${at}: needs 1–50 sets`);return}
       it.sets.forEach((x,j)=>{const as=`${at} set ${j+1}`;
         if(!isObj(x)){e.push(`${as}: not an object`);return}
-        for(const f of Object.keys(x)){if(f==='opt')continue;
+        if(x.rest!=null&&!isRest(x.rest))e.push(`${as}: ${REST_RULE}`);
+        for(const f of Object.keys(x)){if(f==='opt'||f==='rest')continue;
           if(!SET_FIELDS.includes(f)){e.push(`${as}: unknown field ${f}`);continue}
           if(Array.isArray(fields)&&!fields.includes(f))e.push(`${as}: ${f} is not in this exercise's fields`)}
         if(x.load!=null){const le=planLoadError(x.load,isObj(refs)?refs:{});if(le)e.push(`${as}: ${le}`)}

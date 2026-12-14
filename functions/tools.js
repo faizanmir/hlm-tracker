@@ -30,7 +30,8 @@ comes from the plan as written. A JSON document:
    items?: [{id, name, note?, rpe?, track?: series name (exercises with the same track form one line on charts, e.g. "Bench"),
      singles?: true for heavy singles, fields?: subset of ["load","reps","time","distance","rpe"] (default load, reps, rpe),
      extra?: [{id, label, type: "text" | "choice", options?: [text]}]   per-exercise notes, e.g. bar speed,
-     sets: [{load?, reps?, time?, distance?, rpe?, opt?: true for optional sets}]}]}}}
+     rest?: seconds to rest after each set (whole number, 0-1800); the app starts a rest timer when a set is ticked,
+     sets: [{load?, reps?, time?, distance?, rpe?, rest?: seconds, overrides the exercise's rest, opt?: true for optional sets}]}]}}}
 load is the final weight in units (102.5) or text ("RPE 8", "Light"). Percentages are not accepted: work them out before saving.
 reps is a number or text ("8-10", "30s"); time is seconds or text; distance a number in distanceUnit or text; rpe a number or text.
 metric: "sets" | "volume" | "distance" | "time" (weekly totals, drawn as bars, alone in their chart) | "top:<track>" (heaviest
