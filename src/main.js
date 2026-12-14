@@ -1,5 +1,5 @@
 import {initializeApp} from "firebase/app";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,onSnapshot,writeBatch,serverTimestamp,runTransaction,getDocsFromServer} from "firebase/firestore";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
@@ -9,6 +9,8 @@ import {fmt,parseTime,fmtTime,scaleRange} from "./model/format";
 import {planBlock,pickBlock as pickBlockIn,nextFreeMonday as nextFreeMondayIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
+import {createStore} from "./store";
+import {firestoreRemote} from "./remote";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -31,9 +33,9 @@ const dayOf=(w,d)=>B.day(w,d);
 const FIELD_SUFFIX={load:'w',reps:'r',rpe:'p',time:'t',distance:'d'};
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
-  for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);
+  for(const [id,p] of Object.entries(D.programs)){const e=validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else{const legacyIds=id===HLM_ID&&!S.migration.hlmLogs;
+    else{const legacyIds=id===HLM_ID&&!D.migration.hlmLogs;
       list.push(p.version===2?planBlock(id,p,'plan',legacyIds):planBlock(id,upgradeV1(p,orm()),'v1',legacyIds))}}
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
 // Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
@@ -58,12 +60,10 @@ async function migrateHLMLogs(){
     const left=await hlmLogGaps();
     // An incomplete copy is retried at the next sign-in or reload, not on every snapshot.
     if(left.length){hlmLogsChecked=true;console.warn('HLM log copy incomplete, still reading the originals:',left.map(g=>g.id));return}
-    if(!S.migration.hlmLogs)await setDoc(doc(fs,'users',uid,'settings','migration'),{hlmLogs:true,at:serverTimestamp()},{merge:true});
+    if(!D.migration.hlmLogs)await setDoc(doc(fs,'users',uid,'settings','migration'),{hlmLogs:true,at:serverTimestamp()},{merge:true});
     hlmLogsChecked=true;
   }catch(e){console.warn('HLM log copy not finished yet:',e.code||e.message)}
   finally{migrating=false}}
-// 1RM inputs for version 1 programs. One not set yet is null, so its percentage loads show as percentages.
-const ormFrom=d=>{const v=x=>+x>0?+x:null;return {s:v(d.s),b:v(d.b),d:v(d.d)}};
 const pickBlock=list=>pickBlockIn(list,S.view.block,today());
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
@@ -72,7 +72,10 @@ const nextFreeMonday=list=>nextFreeMondayIn(list,today());
 const seriesTarget=(w,name)=>seriesTargetIn(B,w,name);
 
 // ---------- State ----------
-const S={sessions:{},weeks:{},programs:{},settings:ormFrom({}),migration:{},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
+// Synced data lives in the store (D is its data); S holds what this page alone knows: who is signed in and what is on screen.
+const store=createStore({timers:{set:(fn,ms)=>setTimeout(fn,ms),clear:h=>clearTimeout(h)},isOnline:()=>navigator.onLine,warn:(...a)=>console.warn(...a)});
+const D=store.data;
+const S={user:null,authReady:false,view:{tab:'train',week:1,day:0}};
 // Set by applyBlock once a block is chosen, which also moves the view to today.
 let TODAY=null;
 try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
@@ -80,33 +83,16 @@ try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.v
 // ---------- Firebase store ----------
 let fs=null, auth=null, uid=null;
 const CONFIGURED=firebaseConfig&&firebaseConfig.apiKey&&!/^REPLACE/.test(firebaseConfig.apiKey);
-const pending={}, timers={};
-let inflight=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function setSync(t){$('sync').textContent=t}
 const sessKey=(w,d)=>sessionId(B,w,d);
 const weekKey=w=>weekId(B,w);
-function getSess(w,d,create){const k=sessKey(w,d);if(!S.sessions[k]&&create)S.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return S.sessions[k]}
-function getWeek(w,create){const k=weekKey(w);if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
-function orm(){return S.settings}
+function getSess(w,d,create){const k=sessKey(w,d);if(!D.sessions[k]&&create)D.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return D.sessions[k]}
+function getWeek(w,create){const k=weekKey(w);if(!D.weeks[k]&&create)D.weeks[k]={};return D.weeks[k]}
+function orm(){return D.settings}
 
-// Apply a fragment locally and queue a merge-write of ONLY that fragment.
-function patch(col,id,frag){
-  const target=col==='settings'?S.settings:(S[col][id]=S[col][id]||{});
-  merge(target,JSON.parse(JSON.stringify(frag)));
-  if(!uid)return;
-  const k=col+'/'+id;pending[k]=merge(pending[k]||{},JSON.parse(JSON.stringify(frag)));
-  setSync('Saving…');clearTimeout(timers[k]);timers[k]=setTimeout(()=>flush(col,id),500);
-}
-function flush(col,id){
-  const k=col+'/'+id;timers[k]=null;const frag=pending[k];delete pending[k];if(!frag)return;
-  frag.updatedAt=serverTimestamp();inflight++;
-  if(!navigator.onLine)setSync('Saved offline – syncs when online');
-  setDoc(doc(fs,'users',uid,col,id),frag,{merge:true})
-    .then(()=>{inflight--;if(!inflight&&!Object.keys(pending).length)setSync('Saved')})
-    .catch(e=>{inflight--;setSync('Not saved – '+(e.code||'error'));console.warn(e)});
-}
+const patch=store.patch;
 const patchSess=(w,d,f)=>patch('sessions',sessKey(w,d),f);
 const patchWeek=(w,f)=>patch('weeks',weekKey(w),f);
 
@@ -115,24 +101,10 @@ let pendingRender=false;
 function requestRender(){const a=document.activeElement;if(a&&$('app').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const a=document.activeElement;if(!(a&&$('app').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=false;render()}}},50));
 
-let unsubs=[];const loaded=new Set();
 function clean(d){const x=Object.assign({},d);delete x.updatedAt;return JSON.parse(JSON.stringify(x))}
-function subscribe(){
-  unsubs.forEach(u=>u());unsubs=[];loaded.clear();
-  for(const col of ['sessions','weeks','settings','programs']){
-    unsubs.push(onSnapshot(collection(fs,'users',uid,col),{includeMetadataChanges:false},snap=>{
-      for(const ch of snap.docChanges()){const id=ch.doc.id,k=col+'/'+id;if(pending[k])continue;
-        if(ch.type==='removed'){if(col!=='settings')delete S[col][id];continue}
-        const d=clean(ch.doc.data());
-        if(col==='settings'){if(id==='main')S.settings=ormFrom(d);else if(id==='migration')S.migration=d}else S[col][id]=d}
-      if(!snap.metadata.fromCache&&!inflight&&!Object.keys(pending).length)setSync('Synced');
-      // The HLM log copy reads what it depends on from the server, so the first snapshots (cached or not) are enough.
-      loaded.add(col);
-      if(loaded.size===4)migrateHLMLogs();
-      requestRender();
-    },e=>{setSync('Sync error – '+(e.code||'reload'));console.warn(e)}));
-  }
-}
+store.onStatus(setSync);
+// The HLM log copy reads what it depends on from the server, so the first snapshots (cached or not) are enough.
+store.subscribe(()=>{if(store.loaded)migrateHLMLogs();requestRender()});
 function initStore(){
   if(!CONFIGURED){setSync('Not configured');render();return}
   const app=initializeApp(firebaseConfig);
@@ -140,14 +112,14 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName}:null;uid=u?u.uid:null;
-    S.sessions={};S.weeks={};S.programs={};S.settings=ormFrom({});S.migration={};loaded.clear();hlmLogsChecked=false;
-    if(u){setSync('Syncing…');subscribe()}else{unsubs.forEach(x=>x());unsubs=[];setSync('Signed out')}
+    hlmLogsChecked=false;
+    if(u)store.start(firestoreRemote(fs,u.uid));else{store.stop();setSync('Signed out')}
     S.authReady=true;render();
   });
 }
 async function signIn(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){setSync('Sign-in failed – '+(e.code||'error'));console.warn(e)}}
 async function exportJSON(){
-  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:S.settings,sessions:S.sessions,weeks:S.weeks,programs:S.programs};
+  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:D.settings,sessions:D.sessions,weeks:D.weeks,programs:D.programs};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.download='hlm-tracker-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
@@ -162,7 +134,7 @@ async function importJSON(file){
 
 // ---------- Derived ----------
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
-const logs=()=>logsOf(B,S.sessions,S.weeks);
+const logs=()=>logsOf(B,D.sessions,D.weeks);
 const dayProgress=(w,d)=>stats.dayProgress(B,logs(),w,d);
 const weekProgress=w=>stats.weekProgress(B,logs(),w);
 const bestFor=(w,match)=>stats.bestFor(B,logs(),w,match);
@@ -265,7 +237,7 @@ function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:
 function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
 // No usable plan: while the first snapshots are on their way, say so; after that, offer the upload and the data tools.
 function renderEmpty(){
-  if(loaded.size<4)return `<div class="card"><p class="muted" style="margin:0">Loading your plans…</p></div>`;
+  if(!store.loaded)return `<div class="card"><p class="muted" style="margin:0">Loading your plans…</p></div>`;
   const {bad}=allBlocks();
   return `<div class="head"><h2>No plan yet</h2></div>${renderBad(bad)}<div class="card"><p style="margin:0">Upload a program as a CSV below, or ask Claude to create one through the tracker's MCP connector.</p></div>${renderUpload()}${renderData()}`}
 const renderBad=bad=>bad.map(x=>`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`).join('');
@@ -422,7 +394,7 @@ const renderData=()=>`<div class="card"><h3>Your data</h3><p class="note" style=
 function uploadResult(u,list){
   const r=csvToProgram(u.text,u.name,u.start);if(r.errors.length)return {errors:r.errors};
   const id=programId(u.name,u.start);
-  return {id,program:r.program,errors:validateProgram(id,r.program).concat(overlapErrors(id,r.program,list)),replaces:!!S.programs[id]}}
+  return {id,program:r.program,errors:validateProgram(id,r.program).concat(overlapErrors(id,r.program,list)),replaces:!!D.programs[id]}}
 function renderUpload(){
   const u=S.upload;
   let h=`<div class="card upl"><h3>Load next program</h3><p class="note" style="margin-bottom:10px">Upload a CSV with one row per exercise per day. Required columns: week, day, exercise, sets, reps, load. Load is kg (100), a percent of a 1RM (75%bench) or text (RPE 8). Optional: type (train, recovery, rest), day_title, lift, rpe, note, week_label, phase, week_rule. The template shows each one.</p>
@@ -441,7 +413,7 @@ function renderUpload(){
 async function saveUpload(){
   const r=uploadResult(S.upload,allBlocks().list);if(r.errors.length)return;
   try{setSync('Saving…');await setDoc(doc(fs,'users',uid,'programs',r.id),Object.assign({},r.program,{updatedAt:serverTimestamp()}));
-    S.programs[r.id]=r.program;S.upload=null;
+    D.programs[r.id]=r.program;S.upload=null;
     S.uploadMsg={ok:true,text:`Saved "${r.program.name}". It opens by itself from ${dstr(parseDate(r.program.start))}. To see it now, pick it in the header.`};setSync('Saved')}
   catch(e){S.uploadMsg={ok:false,text:'Not saved – '+(e.code||e.message)};setSync('Not saved');console.warn(e)}
   render()}

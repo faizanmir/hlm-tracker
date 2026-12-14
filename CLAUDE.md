@@ -65,11 +65,15 @@ Decisions already made by the user — do not reopen them:
   into `extra`), checks the copy against the server, then sets settings/migration; only then does the app read hlm~ IDs.
   The originals are never changed or deleted. It runs once per sign-in, so sets logged since by an old app version are added.
   A program that fails `validateProgram()` is skipped and listed on the Block tab.
-- **Writes** go through `patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document, then calls
-  `setDoc(ref, fragment, {merge: true})` with **only the changed fields**. That way two devices editing different sets of
-  the same day don't clobber each other.
-- **Reads** use one `onSnapshot` per collection under `users/{uid}`. A document with an unsent local edit skips
-  incoming snapshots. The page doesn't redraw while an input has focus (`requestRender` waits).
+- **Store** (`src/store.ts`, `createStore`): the synced data (`store.data`: sessions, weeks, programs, settings, migration),
+  one live listener per collection under `users/{uid}`, and the sync status. It reaches Firestore only through a `Remote`
+  (`src/remote.ts` in the app, a fake in `src/store.test.ts`), and timers and the online flag are passed in too.
+- **Writes** go through `store.patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document,
+  then merge-writes **only the changed fields**, so two devices editing different sets of the same day don't clobber each
+  other. Signing out (or in as someone else) sends any edit still waiting for its debounce first.
+- **Reads:** a document with an unsent local edit skips incoming snapshots. `store.subscribe` fires after each snapshot;
+  the page doesn't redraw while an input has focus (`requestRender` waits). One-off writes (CSV upload, JSON import,
+  HLM log copy) still call Firestore directly from `src/main.js`.
 - **Offline:** `initializeFirestore(..., {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})})`.
 - **Auth:** `signInWithPopup(GoogleAuthProvider)`. The popup is used on purpose, not a redirect: redirect sign-in breaks under browser storage
   partitioning when the page's domain (`*.web.app`) differs from the auth domain (`*.firebaseapp.com`).
