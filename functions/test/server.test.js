@@ -191,7 +191,9 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   const id = await registerClient();
   const {access_token} = await (await exchange(id, await codeFor(id))).json();
   const client = await mcpClient(access_token);
-  const names = (await client.listTools()).tools.map(t => t.name).sort();
+  const tools = (await client.listTools()).tools;
+  assert.match(tools.find(t => t.name === 'get_logs').description, /ready: \{readinessFieldId: value\}/);
+  const names = tools.map(t => t.name).sort();
   assert.deepEqual([...names].sort(), ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_profile', 'save_program', 'get_profile'].sort());
 
   const blocks = JSON.parse((await call(client, 'list_blocks')).body);
@@ -235,10 +237,11 @@ async function connected() {
 const WINTER = {version: 2, name: 'Winter base', start: '2027-01-04', weeks: 1, units: 'kg',
   days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', track: 'Bench', sets: [{load: 87.5, reps: 5}]}]}}};
 
-test('program_format explains final loads, views, rest times and the id rule', async () => {
+test('program_format explains final loads, views, rest times, readiness and the id rule', async () => {
   const client = await connected();
   const f = (await call(client, 'program_format')).body;
   assert.match(f, /rest\?: seconds to rest after each set/);
+  assert.match(f, /readiness\?: \[same shape as checkin\]/);
   assert.match(f, /Percentages are not accepted/);
   assert.match(f, /views\?:/);
   assert.match(f, /keep the ids of exercises that were logged/);
@@ -341,11 +344,12 @@ test('delete_program removes a program and keeps it in history', async () => {
 test('get_logs reads only documents prefixed with the block id, never the unprefixed originals', async () => {
   const client = await connected();
   programStore.hlm = {version: 2, name: 'HLM Block', start: '2026-10-05', weeks: 11, units: 'kg', days: {}};
-  copiedSessions = {'hlm~w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}, extra: {'bench-top': {speed: 'Fast'}}}};
+  copiedSessions = {'hlm~w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}, extra: {'bench-top': {speed: 'Fast'}}, ready: {energy: 4, note: 'tired'}}};
   try {
     const logs = JSON.parse((await call(client, 'get_logs', {block_id: 'hlm'})).body);
     assert.deepEqual(Object.keys(logs.sessions), ['w1-mon']);
     assert.equal(logs.sessions['w1-mon'].extra['bench-top'].speed, 'Fast');
+    assert.deepEqual(logs.sessions['w1-mon'].ready, {energy: 4, note: 'tired'}, 'daily readiness comes with the session');
     assert.deepEqual(logs.weeks, {});
   } finally { copiedSessions = {}; delete programStore.hlm; await client.close(); }
 });

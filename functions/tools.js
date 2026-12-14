@@ -24,6 +24,7 @@ comes from the plan as written. A JSON document:
  sections?: [{title, items: [text]}]   rules, warnings and notes shown on the Block tab,
  warmup?: [text],
  checkin?: [{id, label, type: "number" | "scale" | "text", unit?, min?, max?}]   the weekly check-in form,
+ readiness?: [same shape as checkin]   a short form at the top of every training day (e.g. energy, soreness 1-5), logged per session,
  weekMeta?: {"1": {label, rule?: text shown on every day of the week, scheme?: short text}},
  views?: {charts?: [{title, metrics: [metric], range?: {min, max}}], compare?: [{label, metric}]},
  days: {"w1-mon": {type: "train" | "recovery" | "rest", title?, text? (recovery/rest), warmup?: [text] (replaces the plan warm-up that day),
@@ -78,9 +79,9 @@ export function createMcpServer({uid, data, now}) {
   server.registerTool('get_logs', {
     title: 'Get training logs',
     description: 'Returns what was logged for one block: per-session documents keyed like "w4-mon" '
-      + '(sets: {exerciseId: {setIndex: {w: load, r: reps, rpe, time, dist, done}}}, extra: {exerciseId: {fieldId: value}}, notes, done; '
-      + ') '
-      + 'and per-week documents keyed like "w4" (bw: bodyweight kg, sleep/appetite/motivation 1-5, note). Optionally one week only.',
+      + '(sets: {exerciseId: {setIndex: {w: load, r: reps, rpe, time, dist, done}}}, extra: {exerciseId: {fieldId: value}}, '
+      + 'ready: {readinessFieldId: value} (the plan\'s daily readiness answers), notes, done) '
+      + 'and per-week documents keyed like "w4" (the plan\'s check-in fields, e.g. bw, sleep, note). Optionally one week only.',
     inputSchema: {
       block_id: z.string().describe('Block id from list_blocks'),
       week: z.number().int().min(1).max(52).optional().describe('Only this week'),

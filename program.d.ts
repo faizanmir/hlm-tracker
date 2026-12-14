@@ -74,6 +74,8 @@ export interface Plan {
   sections?: { title: string; items: string[] }[];
   warmup?: string[];
   checkin?: CheckinField[];
+  /** Asked at the top of every training day, logged in the session as ready: {id: value}. Same shape as checkin. */
+  readiness?: CheckinField[];
   weekMeta?: Record<string, WeekMeta>;
   views?: PlanViews;
   days: Record<string, PlanDay>;

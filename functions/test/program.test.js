@@ -62,6 +62,19 @@ test('rest is whole seconds from 0 to 1800, on an exercise or on one set', () =>
   }
 });
 
+test('daily readiness fields take the same shape and checks as the check-in, named readiness', () => {
+  const p = plan();
+  p.readiness = [{id: 'energy', label: 'Energy', type: 'scale', min: 1, max: 5}, {id: 'note', label: 'Anything off?', type: 'text'}];
+  assert.deepEqual(validatePlanV2('base', p), []);
+  p.readiness = [{id: 'energy', label: 'Energy', type: 'scale', min: 1, max: 20}, {id: 'energy', label: '', type: 'slider'}];
+  const e = validatePlanV2('base', p).join('\n');
+  for (const want of ['readiness field 1: a scale needs whole-number min < max', 'readiness field 2: duplicate id energy',
+    'readiness field 2: label is required', 'readiness field 2: type must be number, scale or text'])
+    assert.ok(e.includes(want), `missing "${want}" in:\n${e}`);
+  p.readiness = {energy: 'scale'};
+  assert.match(validatePlanV2('base', p).join(), /readiness must be a list of fields/);
+});
+
 test('a choice extra field needs options', () => {
   const p = plan(); p.days['w1-mon'].items[0].extra = [{id: 'speed', label: 'Bar speed', type: 'choice'}];
   assert.match(validatePlanV2('base', p).join(), /options for a choice/);

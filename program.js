@@ -68,6 +68,7 @@ export const PLAN_TEMPLATE={version:2,name:'Next block',start:'2027-01-04',weeks
   sections:[{title:'Rules',items:['Stay under RPE 8 on the top set.']}],
   warmup:['5 min bike','Empty bar × 10'],
   checkin:[{id:'bw',label:'Bodyweight',type:'number',unit:'kg'},{id:'sleep',label:'Sleep',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}],
+  readiness:[{id:'energy',label:'Energy',type:'scale',min:1,max:5},{id:'sore',label:'Soreness',type:'scale',min:1,max:5},{id:'note',label:'Anything off?',type:'text'}],
   weekMeta:{'1':{label:'Base',rule:'One top set, then back-off sets.',scheme:'1 × 5 + 2 × 5'}},
   views:{charts:[{title:'Sets done',metrics:['sets']},{title:'Top set (kg)',metrics:['top:Bench','top:Squat']},{title:'Bodyweight (kg)',metrics:['checkin:bw']}],
     compare:[{label:'Sets done',metric:'sets'},{label:'Bench top set',metric:'top:Bench'},{label:'Squat top set',metric:'top:Squat'},{label:'Sleep',metric:'checkin:sleep'}]},
@@ -94,6 +95,7 @@ export function parsePlanJSON(text){
 //  sections?: [{title, items:[text]}]                       rules, warnings and notes for the whole plan
 //  warmup?: [text],
 //  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
+//  readiness?: [same field shape as checkin]   asked at the top of every training day; logged in the session as ready:{id: value}
 //  weekMeta?: {"1": {label, rule?, scheme?}},
 //  views?: {charts?: [{title, metrics:[metric], range?: {min, max}}], compare?: [{label, metric}]}
 //    what the Week log charts and the Compare tab show; a plan without views shows none. metric: "sets" | "volume" |
@@ -128,6 +130,17 @@ export function strictPlanErrors(p){
     if(!isObj(it))return;const at=`${k} exercise ${i+1}`;
     if(it.estimate!=null)e.push(`${at}: estimate is no longer part of the format: the app no longer estimates maxes`);
     if(Array.isArray(it.sets))it.sets.forEach((x,j)=>{if(isObj(x)&&isObj(x.load))e.push(`${at} set ${j+1}: load must be a final number or text; percentages are not worked out`)})});
+  return e}
+// Problems with a form of fields (the weekly check-in, or daily readiness): name is the plan field it sits in.
+function formErrors(list,name){
+  if(!Array.isArray(list))return [`${name} must be a list of fields`];
+  const e=[],ids=new Set();
+  list.forEach((c,i)=>{const at=`${name} field ${i+1}`;
+    if(!isObj(c)){e.push(`${at}: not an object`);return}
+    if(!REF_ID.test(c.id||''))e.push(`${at}: id must be lowercase letters, digits, _ or -`);else if(ids.has(c.id))e.push(`${at}: duplicate id ${c.id}`);else ids.add(c.id);
+    if(!isText(c.label))e.push(`${at}: label is required`);
+    if(!CHECKIN_TYPES.includes(c.type))e.push(`${at}: type must be number, scale or text`);
+    if(c.type==='scale'&&(c.min!=null||c.max!=null)&&!(Number.isInteger(c.min)&&Number.isInteger(c.max)&&c.min<c.max&&c.max-c.min<=10))e.push(`${at}: a scale needs whole-number min < max, at most 10 apart`)});
   return e}
 // Problems with a plan's views, given its check-in fields.
 function viewErrors(v,checkin){
@@ -203,14 +216,8 @@ export function validatePlanV2(id,p){
   if(p.sections!=null&&(!Array.isArray(p.sections)||!p.sections.every(x=>isObj(x)&&isText(x.title)&&isTextList(x.items))))
     e.push('sections must be a list of {title, items:[text]}');
   if(p.warmup!=null&&!isTextList(p.warmup))e.push('warmup must be a list of text lines');
-  if(p.checkin!=null){
-    if(!Array.isArray(p.checkin))e.push('checkin must be a list of fields');
-    else{const ids=new Set();p.checkin.forEach((c,i)=>{const at=`checkin field ${i+1}`;
-      if(!isObj(c)){e.push(`${at}: not an object`);return}
-      if(!REF_ID.test(c.id||''))e.push(`${at}: id must be lowercase letters, digits, _ or -`);else if(ids.has(c.id))e.push(`${at}: duplicate id ${c.id}`);else ids.add(c.id);
-      if(!isText(c.label))e.push(`${at}: label is required`);
-      if(!CHECKIN_TYPES.includes(c.type))e.push(`${at}: type must be number, scale or text`);
-      if(c.type==='scale'&&(c.min!=null||c.max!=null)&&!(Number.isInteger(c.min)&&Number.isInteger(c.max)&&c.min<c.max&&c.max-c.min<=10))e.push(`${at}: a scale needs whole-number min < max, at most 10 apart`)})}}
+  if(p.checkin!=null)e.push(...formErrors(p.checkin,'checkin'));
+  if(p.readiness!=null)e.push(...formErrors(p.readiness,'readiness'));
   if(p.views!=null)e.push(...viewErrors(p.views,p.checkin));
   if(!isObj(p.days)){e.push('days is required');return e}
   for(const [k,day] of Object.entries(p.days)){
