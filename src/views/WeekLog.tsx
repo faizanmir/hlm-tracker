@@ -11,6 +11,7 @@ import {chartViews, metricValue, planViews} from '../model/views';
 import {weekLiftTable} from '../model/weeklog';
 import {BarChart, LineChart} from './Charts';
 import {FieldForm} from './FieldForm';
+import type {Records} from '../model/records';
 
 export interface WeekLogActions {
   /** Store one check-in value for week w; null clears it. */
@@ -24,6 +25,8 @@ export interface WeekLogProps {
   week: number;
   /** The week's check-in document, or undefined when nothing is logged. */
   checkin: WeekDoc | undefined;
+  /** Records for the plan's record tracks; absent shows no records section. */
+  records?: Records;
   actions: WeekLogActions;
 }
 
@@ -36,6 +39,7 @@ export function WeekLog(p: WeekLogProps) {
       {block.series.length > 0 && <p className="rule">Main lifts fill in from the heaviest ticked set of each session.</p>}</div>
     <Progress {...p} />
     <LiftTable {...p} />
+    <WeekBests {...p} />
     <Checkin {...p} />
   </>;
 }
@@ -70,6 +74,18 @@ function LiftTable({block, logs, week}: WeekLogProps) {
       <td className="num">{fmtSet(r.best)}</td>{r.extras.map((v, i) => <td key={i}>{v || '–'}</td>)}
     </tr>)}</tbody>
   </table></div>;
+}
+
+/** The sets this week that beat every earlier set at their reps, for the plan's record tracks. */
+function WeekBests({block, week: w, records}: WeekLogProps) {
+  if (!records || !records.tracks.length) return null;
+  const bests = [...records.newBest.values()].filter(r => r.blockId === block.id && r.week === w)
+    .sort((a, b) => a.day - b.day || a.track.localeCompare(b.track) || a.reps - b.reps);
+  return <div className="card" id="week-bests"><div className="eyebrow" style={{marginBottom: '8px'}}>New bests this week</div>
+    {bests.length === 0 ? <p className="muted small">None yet.</p>
+      : <ul className="bests">{bests.map(r => <li key={`${r.exId}-${r.day}-${r.si}`}>
+        <b>{r.track} {fmt(r.load)} {r.units} × {r.reps}</b> <span className="muted small">{DAY_NAMES[r.day]}</span></li>)}</ul>}
+  </div>;
 }
 
 function Checkin({block, week: w, checkin, actions}: WeekLogProps) {

@@ -7,6 +7,7 @@ import {logsOf} from '../model/logs';
 import type {Session, WeekLog as WeekDoc} from '../model/logs';
 import {testPlan} from '../model/test-plan';
 import {WeekLog} from './WeekLog';
+import {recordsFor} from '../model/records';
 import type {WeekLogProps} from './WeekLog';
 
 afterEach(cleanup);
@@ -89,4 +90,23 @@ test('a plan whose views list no charts has no progress card', () => {
   const b = planBlock('t', p);
   render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
   expect(screen.queryByRole('heading', {name: 'Block progress'})).toBeNull();
+});
+
+test("the week's new bests are listed for the plan's record tracks, in day order", () => {
+  const twoWeeks = planBlock('t', {...testPlan(), days: {...testPlan().days, 'w2-mon': testPlan().days['w1-mon']}});
+  const sessions = {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', done: true}}, row: {'0': {w: '60', r: '8', done: true}}}},
+    't~w2-mon': {sets: {bench: {'0': {w: '77.5', r: '5', done: true}, '1': {w: '70', r: '5', done: true}}}}};
+  const logs = logsOf(twoWeeks, sessions, {});
+  const records = recordsFor([{block: twoWeeks, logs}], ['Bench']);
+  const {container} = render(<WeekLog block={twoWeeks} logs={logs} week={2} checkin={undefined} records={records} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
+  expect([...container.querySelectorAll('#week-bests li')].map(li => li.textContent)).toEqual(['Bench 77.5 kg × 5 Mon']);
+});
+
+test('a week with no new bests says so; a plan without record tracks shows no section', () => {
+  const records = recordsFor([{block, logs: logsOf(block, {}, {})}], ['Bench']);
+  const {container, unmount} = setup({records});
+  expect(container.querySelector('#week-bests')?.textContent).toContain('None yet.');
+  unmount();
+  setup({records: recordsFor([], [])});
+  expect(document.querySelector('#week-bests')).toBeNull();
 });

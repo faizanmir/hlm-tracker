@@ -3,7 +3,7 @@ import type {Plan} from '../../program.js';
 import {planBlock} from './block';
 import {logsOf} from './logs';
 import type {Session} from './logs';
-import {liftRecords, trackSets} from './records';
+import {liftRecords, newBests, recordsFor, setKey, trackSets} from './records';
 
 // Two blocks with a Bench track: the first in January, the second in March.
 const plan = (name: string, start: string, units: 'kg' | 'lb' = 'kg'): Plan => ({
@@ -40,7 +40,7 @@ describe('liftRecords', () => {
 
   test('says when and where: date, block, week and day', () => {
     const five = liftRecords([jan, mar], 'Bench').find(x => x.reps === 5)!;
-    expect(five).toMatchObject({blockId: 'mar', week: 1, day: 0, units: 'kg'});
+    expect(five).toMatchObject({blockId: 'mar', week: 1, day: 0, exId: 'bench', si: 1, units: 'kg'});
     expect(five.date).toEqual(new Date(2027, 2, 1));
   });
 
@@ -71,5 +71,33 @@ describe('liftRecords', () => {
 
   test('other tracks are not mixed in', () => {
     expect(liftRecords([jan], 'Squat').map(x => [x.reps, x.load])).toEqual([[5, 140]]);
+  });
+});
+
+describe('newBests', () => {
+  test('each set heavier than every earlier one at its reps, the first at each rep count included', () => {
+    const r = newBests([jan, mar], 'Bench').map(x => `${x.blockId} W${x.week} ${x.exId}#${x.si} ${x.load}×${x.reps}`);
+    expect(r).toEqual(['jan W1 bench#0 100×5', 'jan W1 cgbp#0 80×8', 'jan W2 bench#0 105×3', 'mar W1 bench#1 102.5×5']);
+  });
+  test('matching a best is not a new one', () => {
+    const again = source('apr', plan('April', '2027-04-05'), {'w1-mon': {sets: {bench: {'0': set('105', '3')}}}});
+    expect(newBests([jan, again], 'Bench').some(x => x.blockId === 'apr')).toBe(false);
+  });
+  test('the order of the sources does not matter: sets are taken in the order they were lifted', () => {
+    expect(newBests([mar, jan], 'Bench')).toEqual(newBests([jan, mar], 'Bench'));
+  });
+});
+
+describe('recordsFor', () => {
+  test("the plan's tracks in its order, and new bests found by set", () => {
+    const r = recordsFor([jan, mar], ['Squat', 'Bench']);
+    expect(r.tracks.map(t => [t.track, t.best.length])).toEqual([['Squat', 1], ['Bench', 3]]);
+    expect(r.newBest.get(setKey('mar', 1, 0, 'bench', 1))?.load).toBe(102.5);
+    expect(r.newBest.has(setKey('mar', 1, 0, 'bench', 0))).toBe(false);
+  });
+  test('no tracks, no records', () => {
+    const r = recordsFor([jan], []);
+    expect(r.tracks).toEqual([]);
+    expect(r.newBest.size).toBe(0);
   });
 });

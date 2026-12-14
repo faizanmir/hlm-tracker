@@ -12,6 +12,8 @@ import type {Seg} from '../model/train';
 import {plainText, prescription, prevLine, setInputSpec, setTarget} from '../model/train';
 import {DraftField} from './DraftField';
 import {FieldForm} from './FieldForm';
+import type {Records} from '../model/records';
+import {setKey} from '../model/records';
 
 export interface TrainDayActions {
   toggleWarm(i: number): void;
@@ -31,6 +33,8 @@ export interface TrainDayProps {
   logs: Logs;
   week: number;
   day: number;
+  /** Records for the plan's record tracks: a ticked set that was a new best says so. */
+  records?: Records;
   actions: TrainDayActions;
 }
 
@@ -88,7 +92,7 @@ function Warmup({block, day, s, actions}: {block: Block; day: TrainDayPlan; s: S
   </div></div>;
 }
 
-function Exercise({block, logs, week: w, day: d, actions, ex, s}: TrainDayProps & {ex: BlockItem; s: Session}) {
+function Exercise({block, logs, week: w, day: d, records, actions, ex, s}: TrainDayProps & {ex: BlockItem; s: Session}) {
   const custom = ex.fields.join() !== DEFAULT_FIELDS.join();
   const label = (f: keyof typeof COL) => ({load: block.units, reps: 'Reps', rpe: 'RPE', time: 'Time', distance: block.distanceUnit})[f];
   return <div className={'ex' + (ex.track ? ' main' : '')}>
@@ -99,6 +103,7 @@ function Exercise({block, logs, week: w, day: d, actions, ex, s}: TrainDayProps 
       {ex.sets.map((st, si) => {
         const a: SetLog = ((s.sets || {})[ex.id] || {})[si] || {}, idp = `${w}-${d}-${ex.id}-${si}`;
         const target = setTarget(block, ex, st), prev = prevEntry(logs, w, d, ex, si);
+        const best = a.done ? records?.newBest.get(setKey(block.id, w, d, ex.id, si)) : undefined;
         return <div className={'row' + (a.done ? ' done' : '') + (st.opt ? ' opt' : '')} data-ex={ex.id} data-si={si} key={si}>
           <span className="sn">{ex.singles ? 'S' + (si + 1) : si + 1}</span>
           <span className="tg" title={plainText(target) + (st.rpe ? ' @ RPE ' + st.rpe : '')}><Segs segs={target} />{st.rpe ? <> <span className="muted">@{st.rpe}</span></> : null}</span>
@@ -109,6 +114,7 @@ function Exercise({block, logs, week: w, day: d, actions, ex, s}: TrainDayProps 
           })}
           <button className="chk" id={'c-' + idp} aria-pressed={!!a.done} aria-label={`Set ${si + 1} done`} onClick={() => actions.tickSet(ex, si)}>✓</button>
           {prev && <Prev block={block} ex={ex} w={w} prev={prev} cur={a} id={'pv-' + idp} />}
+          {best && <span className="prev best" id={'nb-' + idp}>★ New best × {best.reps}: <b>{fmt(best.load)} {best.units}</b></span>}
         </div>;
       })}
     </div>

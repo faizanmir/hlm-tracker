@@ -9,8 +9,8 @@ import {dayProgress} from '../model/stats';
 import type {Account} from './Profile';
 import {Avatar} from './Profile';
 
-export type Tab = 'train' | 'week' | 'compare' | 'block' | 'rules' | 'profile';
-const TABS: [Tab, string][] = [['train', 'Train'], ['week', 'Week log'], ['compare', 'Compare'], ['block', 'Block'], ['rules', 'Rules']];
+export type Tab = 'train' | 'week' | 'compare' | 'records' | 'block' | 'rules' | 'profile';
+const TABS: [Tab, string][] = [['train', 'Train'], ['week', 'Week log'], ['compare', 'Compare'], ['records', 'Records'], ['block', 'Block'], ['rules', 'Rules']];
 
 export interface ShellProps {
   title: string;
@@ -62,7 +62,7 @@ export function Shell({title, brand, sub, sync, picker, nav, account, footer, ch
 
 function Strips({block, logs, tab, week, day, today, onWeek, onDay}: NavProps) {
   const strip = useRef<HTMLDivElement>(null);
-  const weeksHidden = tab === 'block' || tab === 'rules' || tab === 'compare' || tab === 'profile';
+  const weeksHidden = tab === 'block' || tab === 'rules' || tab === 'compare' || tab === 'records' || tab === 'profile';
   // Keep the selected week in the middle of the strip.
   useLayoutEffect(() => {
     const st = strip.current, cur = st?.querySelector<HTMLElement>('#wk-' + week);

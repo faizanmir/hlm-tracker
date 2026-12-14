@@ -49,6 +49,8 @@ main.has-footer{padding-bottom:96px}
 .acct{display:flex;align-items:center;gap:14px}
 .tabs{display:flex;gap:4px;background:var(--sunk);border-radius:8px;padding:3px;margin-bottom:10px}
 .tabs button{flex:1;border:0;background:transparent;color:var(--muted);font:600 13px var(--f-body);padding:7px 4px;border-radius:6px;cursor:pointer}
+.tabs button{white-space:nowrap}
+@media (max-width:400px){.tabs button{font-size:12px;padding:7px 2px}}
 .tabs button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
@@ -101,6 +103,9 @@ textarea{min-height:64px;resize:vertical;font-size:15px}
 .opt .sn{opacity:.6}
 .prev{grid-column:2/-1;font-size:12px;color:var(--muted);margin:-3px 0 2px}
 .prev b{font-weight:600}.prev .up{color:var(--done)}
+.prev.best{color:var(--done);font-weight:600}
+.bests{margin:0;padding-left:18px}.bests li{margin:2px 0}
+.rec td:first-child{white-space:nowrap}
 .extra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px}
 .btn{border:0;border-radius:8px;padding:11px 14px;font:600 15px var(--f-body);cursor:pointer;background:var(--accent);color:var(--accent-ink)}
 .btn:disabled{opacity:.45;cursor:not-allowed}

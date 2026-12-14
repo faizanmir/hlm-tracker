@@ -56,7 +56,7 @@ test('the current tab is pressed and a tab switches', async () => {
   expect(n.onTab).toHaveBeenCalledWith('rules');
 });
 
-test.each<[Tab, boolean, boolean]>([['train', false, false], ['week', false, true], ['compare', true, true], ['block', true, true], ['rules', true, true]])(
+test.each<[Tab, boolean, boolean]>([['train', false, false], ['week', false, true], ['compare', true, true], ['records', true, true], ['block', true, true], ['rules', true, true]])(
   'on %s the week strip hidden is %s and the day strip hidden is %s', (tab, weeksHidden, daysHidden) => {
     shell(nav({tab}));
     expect(document.getElementById('weeks')!.hidden).toBe(weeksHidden);
@@ -128,4 +128,9 @@ test('a footer, such as the rest timer, is drawn after the page and leaves room 
   cleanup();
   shell(nav());
   expect(document.getElementById('app')!.className).toBe('wrap');
+});
+
+test('the tabs are Train, Week log, Compare, Records, Block and Rules', () => {
+  shell(nav());
+  expect([...document.querySelectorAll('.tabs button')].map(b => b.textContent)).toEqual(['Train', 'Week log', 'Compare', 'Records', 'Block', 'Rules']);
 });

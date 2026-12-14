@@ -7,6 +7,7 @@ import {logsOf} from '../model/logs';
 import type {Session} from '../model/logs';
 import {testPlan} from '../model/test-plan';
 import {TrainDay} from './TrainDay';
+import {recordsFor} from '../model/records';
 
 afterEach(cleanup);
 
@@ -145,4 +146,14 @@ test('no readiness card on rest and recovery days, or when the plan asks none', 
   unmount();
   setup(1, 0);
   expect(document.querySelector('#ready')).toBeNull();
+});
+
+test('a ticked set that beat every earlier set at its reps is marked as a new best; others are not', () => {
+  const sessions = {'t~w1-mon': {sets: {bench: {'0': {w: '75', r: '5', done: true}, '1': {w: '70', r: '5', done: true}, '2': {w: '90', r: '3'}}}}};
+  const records = recordsFor([{block, logs: logsOf(block, sessions, {})}], ['Bench']);
+  const actions = {toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setReady: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()};
+  const {container} = render(<TrainDay block={block} logs={logsOf(block, sessions, {})} week={1} day={0} records={records} actions={actions} />);
+  expect(container.querySelector('#nb-1-0-bench-0')?.textContent).toBe('★ New best × 5: 75 kg');
+  expect(container.querySelector('#nb-1-0-bench-1')).toBeNull();
+  expect(container.querySelector('#nb-1-0-bench-2')).toBeNull();
 });

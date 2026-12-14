@@ -10,10 +10,11 @@ import {planBlock,pickBlock as pickBlockIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {restAfterTick,addRestTime} from "./model/rest";
+import {recordsFor} from "./model/records";
 import {browserRestDevice,browserClock} from "./restDevice";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView,profileView,restTimerView} from "./views/mount";
+import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView,profileView,restTimerView,recordsView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 // The clock: the only place the app reads the current date.
@@ -104,6 +105,8 @@ async function importJSON(file){
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
 const logs=()=>logsOf(B,D.sessions,D.weeks);
 const weekStats=w=>stats.weekStats(B,logs(),w);
+// Records for the selected plan's record tracks, from every usable block's logs.
+const records=()=>recordsFor(allBlocks().list.map(b=>({block:b,logs:logsOf(b,D.sessions,D.weeks)})),(B.plan.views||{}).records||[]);
 // ---------- Render ----------
 // ---------- React views: props and actions ----------
 const programIds=()=>Object.keys(D.programs);
@@ -192,9 +195,10 @@ function content(v){
   if(v.tab==='profile')return profileContent();
   if(v.tab==='block')return blockView(blockProps());
   if(v.tab==='rules')return rulesView(B);
-  if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),actions:weekLogActions});
+  if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),records:records(),actions:weekLogActions});
+  if(v.tab==='records')return recordsView({blockName:B.name,records:records()});
   if(v.tab==='compare')return compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek});
-  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,actions:trainActions});
+  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,records:records(),actions:trainActions});
 }
 
 async function saveUpload(){
