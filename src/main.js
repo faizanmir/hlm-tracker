@@ -13,6 +13,7 @@ import * as stats from "./model/stats";
 import {restAfterTick,addRestTime} from "./model/rest";
 import {recordsFor} from "./model/records";
 import {planChange,withDismissed} from "./model/change";
+import {plateSetup} from "./model/plates";
 import {browserRestDevice,browserClock} from "./restDevice";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
@@ -208,7 +209,7 @@ function content(v){
   if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),records:records(),actions:weekLogActions});
   if(v.tab==='records')return recordsView({blockName:B.name,records:records()});
   if(v.tab==='compare')return compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek});
-  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,records:records(),actions:trainActions},changeBanner());
+  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,records:records(),plates:plateSetup(D.profile),actions:trainActions},changeBanner());
 }
 
 async function saveUpload(){

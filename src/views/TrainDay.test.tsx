@@ -157,3 +157,39 @@ test('a ticked set that beat every earlier set at its reps is marked as a new be
   expect(container.querySelector('#nb-1-0-bench-1')).toBeNull();
   expect(container.querySelector('#nb-1-0-bench-2')).toBeNull();
 });
+
+const std = {bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25].map(weight => ({weight, pairs: 10}))};
+function platesSetup(sessions: Record<string, Session> = {}, b = block, plates = std) {
+  const actions = {toggleWarm: vi.fn(), tickSet: vi.fn(), typeSet: vi.fn(), setExtra: vi.fn(), setReady: vi.fn(), setNotes: vi.fn(), toggleDone: vi.fn(), commit: vi.fn()};
+  return render(<TrainDay block={b} logs={logsOf(b, sessions, {})} week={1} day={0} plates={plates} actions={actions} />);
+}
+
+test("tapping a set's target shows the plates per side for the planned load, and tapping again hides them", async () => {
+  const {container} = platesSetup();
+  const btn = screen.getByRole('button', {name: '75 × 5: show plates'});
+  expect(container.querySelector('#pl-1-0-bench-0')).toBeNull();
+  await userEvent.click(btn);
+  expect(container.querySelector('#pl-1-0-bench-0')?.textContent).toBe('75 kg: 25 + 2.5 per side on a 20 kg bar');
+  expect(btn.getAttribute('aria-expanded')).toBe('true');
+  await userEvent.click(btn);
+  expect(container.querySelector('#pl-1-0-bench-0')).toBeNull();
+});
+
+test('a typed load wins over the planned one; a load the plates cannot reach says how short it is', async () => {
+  const {container} = platesSetup({'t~w1-mon': {sets: {bench: {'1': {w: '81'}}}}});
+  await userEvent.click(screen.getByRole('button', {name: '82.5 × 3: show plates'}));
+  expect(container.querySelector('#pl-1-0-bench-1')?.textContent).toBe('80 kg: 25 + 5 per side on a 20 kg bar · 1 kg short of 81: your plates go no closer');
+});
+
+test('text loads, plans in lb, and no plate setup offer no plates', () => {
+  const {container, unmount} = platesSetup();
+  expect(container.querySelector('#pl-btn-1-0-row-0')).toBeNull();
+  expect(container.querySelector('#pl-btn-1-0-dips-0')).toBeNull();
+  unmount();
+  const lb = planBlock('t', {...plan, units: 'lb'});
+  const r2 = platesSetup({}, lb);
+  expect(r2.container.querySelector('button.tg')).toBeNull();
+  r2.unmount();
+  setup(1, 0);
+  expect(document.querySelector('button.tg')).toBeNull();
+});
