@@ -1,17 +1,16 @@
 // The Week log tab: the plan's progress charts across the block, the main-lift table and the weekly check-in.
 import type {ReactNode} from 'react';
-import type {CheckinField} from '../../program.js';
 import {dstr} from '../../program.js';
 import type {Block} from '../model/block';
 import {DAY_NAMES, dateOf} from '../model/dates';
-import {fmt, fmtSet, scaleRange} from '../model/format';
+import {fmt, fmtSet} from '../model/format';
 import type {Logs, WeekLog as WeekDoc} from '../model/logs';
 import type {WeekStats} from '../model/stats';
 import {weekStats} from '../model/stats';
 import {chartViews, metricValue, planViews} from '../model/views';
 import {weekLiftTable} from '../model/weeklog';
 import {BarChart, LineChart} from './Charts';
-import {DraftField} from './DraftField';
+import {FieldForm} from './FieldForm';
 
 export interface WeekLogActions {
   /** Store one check-in value for week w; null clears it. */
@@ -75,26 +74,8 @@ function LiftTable({block, logs, week}: WeekLogProps) {
 
 function Checkin({block, week: w, checkin, actions}: WeekLogProps) {
   if (!block.checkin.length) return null;
-  const wl: Record<string, unknown> = checkin || {};
-  const shown = (id: string) => (wl[id] == null ? '' : String(wl[id]));
-  const top = block.checkin.filter(c => c.type !== 'text');
   return <div className="card">
-    {top.length > 0 && <div className="grid2">{top.map(c => c.type === 'scale'
-      ? <Rate key={c.id} c={c} value={wl[c.id]} onPick={n => actions.setCheckin(w, c.id, wl[c.id] === n ? null : n)} />
-      : <label className="f" htmlFor={`ck-${c.id}-${w}`} key={c.id}>{c.label}{c.unit ? ` (${c.unit})` : ''}
-        <DraftField inputMode="decimal" id={`ck-${c.id}-${w}`} stored={shown(c.id)} onType={v => actions.setCheckin(w, c.id, v)} onCommit={actions.commit} />
-      </label>)}</div>}
-    {block.checkin.filter(c => c.type === 'text').map(c => <label className="f" htmlFor={`ck-${c.id}-${w}`} style={{marginTop: '10px'}} key={c.id}>{c.label}
-      <DraftField multiline id={`ck-${c.id}-${w}`} stored={shown(c.id)} onType={v => actions.setCheckin(w, c.id, v)} onCommit={actions.commit} />
-    </label>)}
+    <FieldForm fields={block.checkin} values={checkin || {}} inputId={id => `ck-${id}-${w}`} rateId={(id, n) => `rt-${id}-${n}`}
+      set={(id, v) => actions.setCheckin(w, id, v)} commit={actions.commit} />
   </div>;
-}
-
-/** A 1–5 (or the field's range) picker; tapping the chosen number again clears it. */
-function Rate({c, value, onPick}: {c: CheckinField; value: unknown; onPick(n: number): void}) {
-  const [lo, hi] = scaleRange(c), ns: number[] = [];
-  for (let n = lo; n <= hi; n++) ns.push(n);
-  return <label className="f">{c.label}<div className="rate" role="group" aria-label={c.label}>
-    {ns.map(n => <button key={n} id={`rt-${c.id}-${n}`} aria-pressed={value === n} onClick={() => onPick(n)}>{n}</button>)}
-  </div></label>;
 }
