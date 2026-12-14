@@ -6,11 +6,13 @@ Built with Vite, hosted on Firebase Hosting (https://trackr-lift.web.app); data 
 ## Data model
 
 ```
-users/{uid}/settings/main      { s, b, d }                       // old 1RM inputs, no longer read
-users/{uid}/programs/{id}      plans with final numbers (format: top of validatePlanV2 in program.js, or MCP program_format)
-users/{uid}/sessions/{id}~w4-mon  { sets: { "bench-main": { "0": {w,r,rpe,done} } }, warm, extra, notes, done }
-users/{uid}/weeks/{id}~w4         { bw, sleep, appetite, motivation, note }
-users/{uid}/settings/profile      { weightClass, heightCm, birthDate, trainingYears, maxes, goals, notes }
+users/{uid}/programs/{id}         plans with final numbers (format: above validatePlanV2 in program.js, or MCP program_format);
+                                  lastChange {at, reason} when Claude saved a change with a reason
+users/{uid}/program_history/{id}~{savedAt}   every replaced or deleted plan version
+users/{uid}/sessions/{id}~w4-mon  { sets: { "bench-main": { "0": {w,r,rpe,time,dist,done} } }, warm, extra, ready, notes, done }
+users/{uid}/weeks/{id}~w4         the plan's weekly check-in fields, e.g. { bw, sleep, note }
+users/{uid}/settings/profile      { weightClass, heightCm, birthDate, trainingYears, maxes, goals, notes, bar, plates }
+users/{uid}/settings/main         { s, b, d }                       // old 1RM inputs, no longer used
 ```
 
 Writes are field-level merges (`setDoc(..., {merge:true})` with only the changed fragment),
