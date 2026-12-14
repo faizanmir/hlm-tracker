@@ -60,3 +60,22 @@ test('Done closes the profile and Sign out signs out', async () => {
   expect(actions.close).toHaveBeenCalled();
   expect(actions.signOut).toHaveBeenCalled();
 });
+
+test('bar and plates: the bar is a number; plate pairs are sent as the whole list, and only as whole numbers', async () => {
+  const {actions} = setup({bar: 20, plates: [{weight: 25, pairs: 4}, {weight: 2, pairs: 1}]});
+  expect(field('Bar (kg)').value).toBe('20');
+  expect(field('25 kg').value).toBe('4');
+  expect(field('2 kg').value).toBe('1');
+  expect(field('20 kg').value).toBe('');
+  await userEvent.type(field('20 kg'), '2');
+  expect(actions.set).toHaveBeenLastCalledWith({plates: [{weight: 25, pairs: 4}, {weight: 20, pairs: 2}, {weight: 2, pairs: 1}]});
+  actions.set.mockClear();
+  await userEvent.type(field('15 kg'), '1.5');
+  const sent = actions.set.mock.calls.map(c => c[0].plates.find((p: {weight: number}) => p.weight === 15)?.pairs);
+  expect(sent.every(n => n === 1)).toBe(true);
+  expect(actions.set).toHaveBeenLastCalledWith({plates: [{weight: 25, pairs: 4}, {weight: 15, pairs: 1}, {weight: 2, pairs: 1}]});
+  await userEvent.clear(field('25 kg'));
+  expect(actions.set).toHaveBeenLastCalledWith({plates: [{weight: 2, pairs: 1}]});
+  await userEvent.clear(field('Bar (kg)'));
+  expect(actions.set).toHaveBeenLastCalledWith({bar: null});
+});

@@ -298,7 +298,8 @@ export function templateErrors(t){
 // ---------- Lifter profile ----------
 // users/{uid}/settings/profile: who the lifter is, for display and for Claude to read. The app works nothing out from it.
 // {weightClass?: text, heightCm?: number, birthDate?: "YYYY-MM-DD", trainingYears?: number,
-//  maxes?: {squat?, bench?, deadlift?: kg or null}, goals?: text, notes?: text}
+//  maxes?: {squat?, bench?, deadlift?: kg or null}, goals?: text, notes?: text,
+//  bar?: kg (5-50), plates?: [{weight: kg, pairs}]   the barbell and plates the lifter owns, for the plate calculator}
 // Any field may be null, which clears it.
 export const PROFILE_LIFTS=['squat','bench','deadlift'];
 const PROFILE_TEXT={weightClass:40,goals:4000,notes:4000};
@@ -317,7 +318,20 @@ export function profileErrors(p){
       for(const [l,x] of Object.entries(v)){
         if(!PROFILE_LIFTS.includes(l))e.push(`maxes.${l}: must be one of ${PROFILE_LIFTS.join(', ')}`);
         else if(x!==null&&(typeof x!=='number'||!(x>0&&x<1000)))e.push(`maxes.${l} must be a number of kg above 0 and below 1000, or null`)}}
+    else if(k==='bar'){if(typeof v!=='number'||!(v>=5&&v<=50))e.push('bar must be a number of kg from 5 to 50')}
+    else if(k==='plates')e.push(...plateErrors(v));
     else e.push(`${k} is not a profile field`)}
+  return e}
+// Problems with the plates a lifter owns: up to 15 weights, each once, as {weight: kg, pairs}.
+function plateErrors(v){
+  if(!Array.isArray(v)||v.length>15)return ['plates must be a list of up to 15 {weight, pairs}, e.g. [{"weight": 25, "pairs": 4}]'];
+  const e=[],seen=new Set();
+  v.forEach((x,i)=>{const at=`plates ${i+1}`;
+    if(!isObj(x)){e.push(`${at}: must be {weight, pairs}`);return}
+    if(typeof x.weight!=='number'||!(x.weight>=0.25&&x.weight<=50))e.push(`${at}: weight must be a number of kg from 0.25 to 50`);
+    else if(seen.has(x.weight))e.push(`${at}: ${x.weight} kg is listed twice`);else seen.add(x.weight);
+    if(!Number.isInteger(x.pairs)||x.pairs<0||x.pairs>20)e.push(`${at}: pairs must be a whole number from 0 to 20`);
+    for(const k of Object.keys(x))if(k!=='weight'&&k!=='pairs')e.push(`${at}: ${k} is not a plate field`)});
   return e}
 
 // Every valid program's dates, in date order. Input: {programId: programDoc}.

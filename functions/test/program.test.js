@@ -206,3 +206,14 @@ test('template problems are named', () => {
   assert.deepEqual(templateErrors('x'), ['the template must be an object']);
   assert.match(templateErrors({...templates[0].t, plan: undefined}).join(), /plan is required/);
 });
+
+test('bar and plates: a bar of 5 to 50 kg, and up to 15 plate weights in pairs, each once', () => {
+  assert.deepEqual(profileErrors({bar: 20, plates: [{weight: 25, pairs: 4}, {weight: 1.25, pairs: 1}, {weight: 0.5, pairs: 0}]}), []);
+  assert.deepEqual(profileErrors({bar: null, plates: null}), []);
+  const e = profileErrors({bar: 60, plates: [{weight: 25, pairs: 2}, {weight: 25, pairs: 1.5}, {weight: 0.1, pairs: 1}, 'x', {weight: 5, pairs: 1, colour: 'red'}]}).join('\n');
+  for (const want of ['bar must be a number of kg from 5 to 50', 'plates 2: 25 kg is listed twice', 'plates 2: pairs must be a whole number',
+    'plates 3: weight must be a number of kg from 0.25 to 50', 'plates 4: must be {weight, pairs}', 'plates 5: colour is not a plate field'])
+    assert.ok(e.includes(want), `missing "${want}" in:\n${e}`);
+  assert.match(profileErrors({plates: {25: 4}}).join(), /plates must be a list of up to 15/);
+  assert.match(profileErrors({plates: Array.from({length: 16}, (_, i) => ({weight: i + 1, pairs: 1}))}).join(), /up to 15/);
+});

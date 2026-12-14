@@ -133,6 +133,10 @@ export interface Profile {
   maxes?: { squat?: number | null; bench?: number | null; deadlift?: number | null } | null;
   goals?: string | null;
   notes?: string | null;
+  /** Barbell weight in kg. */
+  bar?: number | null;
+  /** The plates owned, by weight in kg, counted in pairs. */
+  plates?: { weight: number; pairs: number }[] | null;
 }
 export const PROFILE_LIFTS: ('squat' | 'bench' | 'deadlift')[];
 /** Problems with a profile fragment, each naming its field; empty when it can be saved. */
