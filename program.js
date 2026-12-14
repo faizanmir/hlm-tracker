@@ -145,32 +145,29 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,track,sets,reps,load
 `;
 
 // ---------- Plan format, version 2 ----------
-// A plan carries all of its own numbers: reference values (maxes), units, rounding, check-in fields and rules.
-// The app and the MCP server only validate, display and log; they hold no training logic of their own.
+// A plan carries all of its own numbers: final loads, units, labels, check-in fields, rules, charts and comparisons.
+// The app and the MCP server only validate, display and log; they work nothing out.
 //
-// {version:2, name, start:"YYYY-MM-DD" (a Monday), weeks (1-52),
-//  units:"kg"|"lb", rounding (load step, e.g. 2.5), distanceUnit?:"km"|"mi"|"m",
-//  refs?: {"<refId>": {name, value: number | null}}        e.g. {"squat_tm": {name:"Squat training max", value:128}}
-//  rpeTable?: [{rpe, pct: fraction of max}]               used by items with estimate, e.g. [{rpe:8,pct:0.922},{rpe:9,pct:0.955}]
-//    (objects, not [rpe, fraction] pairs: Firestore cannot store an array directly inside an array)
+// {version:2, name, start:"YYYY-MM-DD" (a Monday), weeks (1-52), units:"kg"|"lb", distanceUnit?:"km"|"mi"|"m",
 //  sections?: [{title, items:[text]}]                       rules, warnings and notes for the whole plan
 //  warmup?: [text],
 //  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
-//  weekMeta?: {"1": {label, ph?:"vol|int|del|test", n?, deload?, test?, rule?, scheme?}},
+//  weekMeta?: {"1": {label, rule?, scheme?}},
 //  views?: {charts?: [{title, metrics:[metric], range?: {min, max}}], compare?: [{label, metric}]}
-//    what the Week log charts and the Compare tab show. metric: "sets" | "volume" | "distance" | "time" (weekly totals,
-//    drawn as bars, one per chart) | "top:<track>" (heaviest ticked set of that track) | "checkin:<id>" (a check-in
-//    field); "top:" and "checkin:" metrics are drawn as lines and can share a chart.
+//    what the Week log charts and the Compare tab show; a plan without views shows none. metric: "sets" | "volume" |
+//    "distance" | "time" (weekly totals, drawn as bars, one per chart) | "top:<track>" (heaviest ticked set of that
+//    track) | "checkin:<id>" (a check-in field); "top:" and "checkin:" metrics are drawn as lines and can share a chart.
 //  days: {"w1-mon": {type:"train"|"recovery"|"rest", title?, text?, warmup?:[text],
 //    items?: [{id, name, note?, rpe?, track?: series name for charts (exercises with the same name form one line, e.g. "Bench"),
 //      singles?: true for heavy singles,
-//      estimate?: refId   (estimated max from the heaviest logged set and rpeTable, compared with that ref),
 //      fields?: subset of ["load","reps","time","distance","rpe"]   what is logged per set; default load, reps, rpe,
 //      extra?: [{id, label, type:"text"|"choice", options?:[text]}]   per-exercise notes, e.g. bar speed,
 //      sets: [{load?, reps?, time?, distance?, rpe?, opt?: true if optional}]}]}}}
-// load: a number in units | {pct, of: refId, plus?} | text. A percent load is round(ref × pct ÷ rounding) × rounding + plus.
-// time: seconds or text ("20:00"). distance: a number in distanceUnit, or text. reps: a number or text ("8-10", "30s").
-// Days that are not listed are rest days.
+//    (lists hold objects, not lists: Firestore cannot store an array directly inside an array)
+// load: a number in units, or text. time: seconds or text ("20:00"). distance: a number in distanceUnit, or text.
+// reps: a number or text ("8-10", "30s"). Days that are not listed are rest days.
+// validatePlanV2 still accepts the old fields refs, rounding, rpeTable, estimate, percent loads {pct, of, plus} and
+// weekMeta ph, n, deload, test, so stored plans that hold them keep loading; strictPlanErrors refuses them on save.
 export const SET_FIELDS=['load','reps','time','distance','rpe'];
 export const TOTAL_METRICS=['sets','volume','distance','time'];
 // Problems that stop a plan being saved, on top of validateProgram: version 1, and the fields the app used to work

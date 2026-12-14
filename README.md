@@ -6,7 +6,8 @@ Built with Vite, hosted on Firebase Hosting (https://hlm-tracker-jmelu.web.app);
 ## Data model
 
 ```
-users/{uid}/settings/main      { s, b, d }                       // 1RM inputs for version 1 programs; plans carry their own refs
+users/{uid}/settings/main      { s, b, d }                       // old 1RM inputs, no longer read
+users/{uid}/programs/{id}      plans with final numbers (format: top of validatePlanV2 in program.js, or MCP program_format)
 users/{uid}/sessions/w4-mon    { sets: { "bench-main": { "0": {w,r,rpe,done} } }, warm, speed, trap, notes, done }
 users/{uid}/weeks/w4           { bw, sleep, appetite, motivation, note }
 ```

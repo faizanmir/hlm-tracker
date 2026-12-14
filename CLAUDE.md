@@ -10,7 +10,9 @@ A single-page web app for tracking Faizan's 11-week HLM powerlifting block day b
 (block runs Mon 5 Oct 2026 → Sun 20 Dec 2026). It was converted from his spreadsheet
 `HLM_11_Week_Program_v2.xlsx`. For every session it shows the prescribed loads and logs
 kg / reps / RPE / done per set, plus bar speed, left-trap notes, session notes, a weekly
-recovery log (bodyweight, sleep/appetite/motivation 1–5) and the Week 11 max estimate.
+recovery log (bodyweight, sleep/appetite/motivation 1–5).
+It is a workout tracker: it works nothing out. Every load, label, chart and comparison comes from the plan as written,
+and plans are written and changed through the MCP server.
 
 Decisions already made by the user — do not reopen them:
 - **Hosting:** Firebase Hosting, built with Vite. Public repo on GitHub.
@@ -24,7 +26,7 @@ Decisions already made by the user — do not reopen them:
 |---|---|
 | `index.html` | CSS, and the header markup shown until the app's first render replaces `#root`. Vite's entry: it loads `src/main.js`. |
 | `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (CSV upload, JSON import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
-| `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals, max estimates), `upload` (CSV upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `weeklog` (praise and main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line, the day's max estimate). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
+| `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals), `upload` (CSV upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `views` (the plan's charts and Compare rows), `weeklog` (main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
 | `src/views/` | React views: `Shell` (header, tabs, week and day strips), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
 | `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
 | `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
@@ -40,10 +42,10 @@ Decisions already made by the user — do not reopen them:
 
 - **The app has no program of its own.** Every block, the HLM block included, is a plan document in `programs/`.
   The HLM block's loads were generated once from the spreadsheet formulas and checked against it; they now live only in
-  `programs/hlm` (refs = 1RM inputs, `sections` = rules, warnings and open items). Change them there, through the MCP server.
+  `programs/hlm` as final numbers (`sections` = rules, warnings and open items). Change them there, through the MCP server.
 - **Data model (Firestore):**
   ```
-  users/{uid}/settings/main     { s, b, d, updatedAt }                  // 1RM inputs for version 1 programs only
+  users/{uid}/settings/main     { s, b, d, updatedAt }                  // old 1RM inputs; no longer read, kept in exports
   users/{uid}/sessions/w4-mon   { sets: { "<exerciseId>": { "<setIndex>": {w, r, rpe, done} } },
                                   warm: {"0":true,...}, extra: {"<exerciseId>": {"<fieldId>": value}}, notes, done, updatedAt }
                                 // set entries may also hold time and dist (cardio). Older docs keep bar speed and trap notes
@@ -58,10 +60,12 @@ Decisions already made by the user — do not reopen them:
   users/{uid}/settings/migration     { hlmLogs: true } once the HLM logs are copied to hlm~ IDs
   ```
   Every view reads the selected block through `B`, built by `planBlock()` from a version 2 plan only.
-  Version 1 programs are upgraded on read (`upgradeV1`, 1RM inputs from settings/main).
-  `programs/hlm` is the HLM block as a version 2 plan: rules, warnings and open items are its `sections`, the 1RMs its `refs`.
-  With no valid program the app shows an empty state (upload, data tools). A version 1 program with no 1RM inputs set
-  shows its percentage loads as percentages.
+  A plan's loads are final numbers or text. The plan's `views` choose the Week log charts and Compare rows; a plan
+  without them shows none. Saving (MCP `save_program`, CSV upload) refuses version 1 programs, percent loads, `refs`,
+  `rounding`, `rpeTable`, `estimate` and the weekMeta phase fields (`strictPlanErrors`). Stored plans may still hold
+  them: the app ignores them, and shows an old percent load as no load. A version 1 program is listed as needing a fix.
+  `programs/hlm` was converted to final numbers on 14 Dec 2026; the version before is in `program_history`.
+  With no valid program the app shows an empty state (upload, data tools).
   HLM logs started at unprefixed IDs (w4-mon, w4). `migrateHLMLogs()` copies them to hlm~ IDs (fill-only, bar speed and trap
   into `extra`), checks the copy against the server, then sets settings/migration; only then does the app read hlm~ IDs.
   The originals are never changed or deleted. It runs once per sign-in, so sets logged since by an old app version are added.
