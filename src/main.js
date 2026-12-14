@@ -1,13 +1,13 @@
 import {initializeApp} from "firebase/app";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,writeBatch,serverTimestamp} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,HLM_SPAN,profileErrors} from "../program.js";
+import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,profileErrors} from "../program.js";
 import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
 import {planBlock,pickBlock as pickBlockIn} from "./model/block";
-import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,autoDone} from "./model/logs";
+import {sessionId,weekId,logsOf,merge,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
@@ -21,9 +21,7 @@ const today=()=>startOfDay(new Date());
 // A block is one dated plan. Every view reads the selected block through B, and B reads only its plan (version 2):
 // loads, units, logged fields, check-in fields, charts and comparisons all come from there. The app works nothing out.
 // A version 1 program is not shown: it is listed with the programs that need fixing.
-// Logs use document IDs "{blockId}~w4-mon" and "{blockId}~w4". The HLM block's logs started at unprefixed IDs (w4-mon, w4);
-// the app reads those until migrateHLMLogs has copied them to hlm~ IDs and checked the copy.
-const HLM_ID=HLM_SPAN.id;
+// Logs use document IDs "{blockId}~w4-mon" and "{blockId}~w4".
 let B=null;
 const todayIn=b=>weekDayOf(b.start,today());
 // Input id suffix per logged field. load, reps and RPE keep the suffixes the app has always used.
@@ -32,34 +30,8 @@ function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(D.programs)){
     const e=isObj(p)&&p.version!==2?['version 1 programs are no longer shown: save it again as a version 2 plan with final numbers']:validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else list.push(planBlock(id,p,id===HLM_ID&&!D.migration.hlmLogs))}
+    else list.push(planBlock(id,p))}
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
-// Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
-// copy against the server, then records settings/migration {hlmLogs:true}, which switches the app to the copies.
-// The originals are never changed or deleted: they stay as a backup. Bar speed and trap notes move into extra.
-// The copy only adds fields the copy lacks, so it is safe to repeat. It runs on every load, which also picks up
-// sets logged since by a device still running the old app. A value that device changed is not copied over a newer one.
-async function hlmLogGaps(){
-  const cols=['sessions','weeks'],gaps=[];
-  const snaps=await Promise.all(cols.map(c=>getDocsFromServer(collection(fs,'users',uid,c))));
-  snaps.forEach((snap,i)=>{const all=Object.fromEntries(snap.docs.map(d=>[d.id,clean(d.data())]));
-    for(const [id,d] of Object.entries(all))if(LEGACY_LOG.test(id)){const m=missingIn(legacyToStandard(cols[i],d),all[HLM_ID+'~'+id]);
-      if(Object.keys(m).length)gaps.push({col:cols[i],id:HLM_ID+'~'+id,frag:m})}});
-  return gaps}
-// Once per sign-in: the check reads every session and week document from the server.
-let migrating=false,hlmLogsChecked=false;
-async function migrateHLMLogs(){
-  if(migrating||hlmLogsChecked||!uid)return;migrating=true;
-  try{
-    const gaps=await hlmLogGaps();
-    if(gaps.length){const b=writeBatch(fs);for(const g of gaps)b.set(doc(fs,'users',uid,g.col,g.id),Object.assign({},g.frag,{updatedAt:serverTimestamp()}),{merge:true});await b.commit()}
-    const left=await hlmLogGaps();
-    // An incomplete copy is retried at the next sign-in or reload, not on every snapshot.
-    if(left.length){hlmLogsChecked=true;console.warn('HLM log copy incomplete, still reading the originals:',left.map(g=>g.id));return}
-    if(!D.migration.hlmLogs)await setDoc(doc(fs,'users',uid,'settings','migration'),{hlmLogs:true,at:serverTimestamp()},{merge:true});
-    hlmLogsChecked=true;
-  }catch(e){console.warn('HLM log copy not finished yet:',e.code||e.message)}
-  finally{migrating=false}}
 const pickBlock=list=>pickBlockIn(list,S.view.block,today());
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
@@ -95,8 +67,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const
 
 function clean(d){const x=Object.assign({},d);delete x.updatedAt;return JSON.parse(JSON.stringify(x))}
 store.onStatus(setSync);
-// The HLM log copy reads what it depends on from the server, so the first snapshots (cached or not) are enough.
-store.subscribe(()=>{if(store.loaded)migrateHLMLogs();requestRender()});
+store.subscribe(()=>requestRender());
 function initStore(){
   if(!CONFIGURED){setSync('Not configured');render();return}
   const app=initializeApp(firebaseConfig);
@@ -104,7 +75,6 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName||'',photo:u.photoURL||null}:null;uid=u?u.uid:null;
-    hlmLogsChecked=false;
     if(u)store.start(firestoreRemote(fs,u.uid));else{store.stop();setSync('Signed out')}
     S.authReady=true;render();
   });

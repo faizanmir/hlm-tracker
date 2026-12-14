@@ -86,7 +86,6 @@ export type ProgramV1 = Record<string, unknown>;
 export interface OneRepMaxes { s: number | null; b: number | null; d: number | null }
 export interface BlockSpan { id: string; name: string; start: Date; weeks: number }
 
-export const HLM_SPAN: { id: string; name: string; start: string; weeks: number };
 export const MON: string[];
 export function dstr(x: Date): string;
 export const LIFTS: string[];

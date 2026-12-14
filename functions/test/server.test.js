@@ -56,7 +56,7 @@ const fakeData = {
 // The lifter profile, merged like Firestore's set with merge.
 let profileStore = {goals: 'Total 500'};
 
-// HLM logs the app has copied to hlm~ IDs; empty until a test adds some.
+// Extra session documents a test adds; empty otherwise.
 let copiedSessions = {};
 // Lines the handler logged, and a switch that makes the MCP server throw.
 const logged = [];
@@ -195,22 +195,17 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   assert.deepEqual([...names].sort(), ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_profile', 'save_program', 'get_profile'].sort());
 
   const blocks = JSON.parse((await call(client, 'list_blocks')).body);
-  assert.deepEqual(blocks.blocks.map(b => b.id), ['hlm', 'next-block-20261221']);
-  assert.equal(blocks.blocks[0].end, '2026-12-20');
+  assert.deepEqual(blocks.blocks.map(b => b.id), ['next-block-20261221'], 'only stored programs: there is no built-in block');
+  assert.equal(blocks.blocks[0].end, '2027-01-03');
   assert.equal(blocks.invalid[0].id, 'broken');
 
   const prog = JSON.parse((await call(client, 'get_program', {id: 'next-block-20261221'})).body);
   assert.equal(prog.days['w1-mon'].items[0].sets[0].load.pct, 0.75);
   assert.equal((await call(client, 'get_program', {id: 'missing'})).isError, true);
-  const hlmMissing = await call(client, 'get_program', {id: 'hlm'});
-  assert.equal(hlmMissing.isError, true);
-  assert.match(hlmMissing.body, /Open the tracker app once/);
+  assert.equal((await call(client, 'get_program', {id: 'hlm'})).isError, true, 'no program stored at hlm in this fixture');
 
-  const hlmW1 = JSON.parse((await call(client, 'get_logs', {block_id: 'hlm', week: 1})).body);
-  assert.deepEqual(Object.keys(hlmW1.sessions), ['w1-mon']);
-  assert.deepEqual(Object.keys(hlmW1.weeks), ['w1']);
   const nb = JSON.parse((await call(client, 'get_logs', {block_id: 'next-block-20261221'})).body);
-  assert.deepEqual(Object.keys(nb.sessions), ['w1-mon'], 'prefix is removed and HLM logs are excluded');
+  assert.deepEqual(Object.keys(nb.sessions), ['w1-mon'], 'prefix is removed and unprefixed documents are excluded');
   assert.equal(nb.sessions['w1-mon'].sets.bench[0].w, '90');
   assert.equal((await call(client, 'get_logs', {block_id: 'missing'})).isError, true);
   await client.close();
@@ -274,9 +269,9 @@ test('save_program refuses invalid and overlapping programs and saves nothing', 
   const bad = await call(client, 'save_program', {id: 'bad', program: {...WINTER, name: 'Bad', start: '2027-02-02'}});
   assert.equal(bad.isError, true);
   assert.match(bad.body, /start must be a Monday/);
-  const overlap = await call(client, 'save_program', {id: 'clash', program: {...WINTER, name: 'Clash', start: '2026-12-14'}});
+  const overlap = await call(client, 'save_program', {id: 'clash', program: {...WINTER, name: 'Clash', start: '2026-12-28'}});
   assert.equal(overlap.isError, true);
-  assert.match(overlap.body, /Dates overlap "HLM Block"/);
+  assert.match(overlap.body, /Dates overlap "Next block"/);
   assert.equal((await call(client, 'save_program', {id: 'x'})).isError, true, 'no program');
   assert.equal(JSON.stringify(programStore), before);
   await client.close();
@@ -300,19 +295,17 @@ test('save_program no longer takes CSV', async () => {
   assert.equal(programStore['x-20270405'], undefined);
   await client.close();
 });
-test('the HLM block can be edited through id hlm but not deleted', async () => {
+test('a block with id hlm is an ordinary block: it can be edited and deleted', async () => {
   const client = await connected();
   const hlm = {version: 2, name: 'HLM Block', start: '2026-10-05', weeks: 11, units: 'kg', days: {'w11-tue': {type: 'train', items: [{id: 'dead-single', name: 'Deadlift singles', track: 'Deadlift', singles: true, sets: [{load: 185, reps: 1}]}]}}};
   programStore.hlm = structuredClone(hlm);
-  const got = JSON.parse((await call(client, 'get_program', {id: 'hlm'})).body);
-  assert.equal(got.days['w11-tue'].items[0].id, 'dead-single');
   hlm.days['w11-tue'].items[0].sets.push({load: 195, reps: 1, opt: true});
   const saved = JSON.parse((await call(client, 'save_program', {id: 'hlm', program: hlm})).body);
   assert.equal(saved.replaced, true);
   assert.equal(programStore.hlm.days['w11-tue'].items[0].sets.length, 2);
-  const del = await call(client, 'delete_program', {id: 'hlm'});
-  assert.equal(del.isError, true);
-  assert.ok(programStore.hlm, 'still there');
+  const del = JSON.parse((await call(client, 'delete_program', {id: 'hlm'})).body);
+  assert.equal(del.deleted, 'hlm');
+  assert.equal(programStore.hlm, undefined);
   await client.close();
 });
 
@@ -327,14 +320,16 @@ test('delete_program removes a program and keeps it in history', async () => {
   await client.close();
 });
 
-test('get_logs for hlm reads the hlm~ copies once the app has made them, not the originals', async () => {
+test('get_logs reads only documents prefixed with the block id, never the unprefixed originals', async () => {
   const client = await connected();
+  programStore.hlm = {version: 2, name: 'HLM Block', start: '2026-10-05', weeks: 11, units: 'kg', days: {}};
   copiedSessions = {'hlm~w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}, extra: {'bench-top': {speed: 'Fast'}}}};
   try {
     const logs = JSON.parse((await call(client, 'get_logs', {block_id: 'hlm'})).body);
     assert.deepEqual(Object.keys(logs.sessions), ['w1-mon']);
     assert.equal(logs.sessions['w1-mon'].extra['bench-top'].speed, 'Fast');
-  } finally { copiedSessions = {}; await client.close(); }
+    assert.deepEqual(logs.weeks, {});
+  } finally { copiedSessions = {}; delete programStore.hlm; await client.close(); }
 });
 
 test('error responses are logged with their reason, successes are not, and no secret is logged', async () => {

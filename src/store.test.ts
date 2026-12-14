@@ -132,10 +132,10 @@ describe('snapshots', () => {
     expect(store.data.programs).toEqual({});
   });
 
-  test('settings/main becomes the 1RM inputs and settings/migration the migration record', () => {
+  test('settings/main becomes the 1RM inputs; other settings documents are ignored', () => {
     r.emit('settings', [{type: 'added', id: 'main', data: {s: 150, b: '0', d: 'x'}}, {type: 'added', id: 'migration', data: {hlmLogs: true}}]);
     expect(store.data.settings).toEqual({s: 150, b: null, d: null});
-    expect(store.data.migration).toEqual({hlmLogs: true});
+    expect(store.data.profile).toEqual({});
   });
 
   test('settings/profile becomes the profile, without updatedAt', () => {
@@ -247,7 +247,7 @@ describe('sign-out and switching users', () => {
     expect(r.writes.map(w => w.fragment)).toEqual([{notes: 'last words'}]);
     expect(t.pending()).toEqual([]);
     expect(r.listening()).toEqual([]);
-    expect(store.data).toEqual({sessions: {}, weeks: {}, programs: {}, settings: {s: null, b: null, d: null}, migration: {}, profile: {}});
+    expect(store.data).toEqual({sessions: {}, weeks: {}, programs: {}, settings: {s: null, b: null, d: null}, profile: {}});
     expect(store.loaded).toBe(false);
   });
 

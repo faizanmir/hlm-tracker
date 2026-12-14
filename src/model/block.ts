@@ -66,11 +66,8 @@ export function trackSeries(plan: Plan): string[] {
   return out;
 }
 
-/**
- * The block for a valid version 2 plan. `legacyIds` is true only for the HLM block while its logs still live at
- * their original unprefixed IDs (w4-mon, w4).
- */
-export function planBlock(id: string, plan: Plan, legacyIds = false): Block {
+/** The block for a valid version 2 plan. */
+export function planBlock(id: string, plan: Plan): Block {
   const meta = (w: number): WeekInfo => {
     const m = (plan.weekMeta || {})[w] || {};
     return {label: m.label || 'Week ' + w, rule: m.rule || '', scheme: m.scheme || ''};
@@ -78,7 +75,7 @@ export function planBlock(id: string, plan: Plan, legacyIds = false): Block {
   const items = Object.values(plan.days).flatMap(d => (d.type === 'train' ? d.items || [] : []));
   const has = (f: SetField) => items.some(it => (it.fields || DEFAULT_FIELDS).includes(f));
   return {
-    id, name: plan.name, prefix: legacyIds ? '' : id + '~', start: parseDate(plan.start) as Date, weeks: plan.weeks, plan,
+    id, name: plan.name, prefix: id + '~', start: parseDate(plan.start) as Date, weeks: plan.weeks, plan,
     units: plan.units, distanceUnit: plan.distanceUnit || 'km', series: trackSeries(plan), checkin: plan.checkin || [],
     has: {volume: has('load') && has('reps'), distance: has('distance'), time: has('time')},
     wk: meta, rule: w => meta(w).rule, scheme: w => meta(w).scheme, warmup: day => day.warmup || plan.warmup || [],

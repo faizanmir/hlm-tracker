@@ -12,9 +12,6 @@ export interface Session {
   extra?: Record<string, Record<string, string>>;
   notes?: string;
   done?: boolean;
-  /** Bar speed and trap notes logged before plans had extra fields. */
-  speed?: Record<string, string>;
-  trap?: Record<string, string>;
 }
 export type WeekLog = Record<string, unknown>;
 
@@ -45,46 +42,9 @@ export function merge<T extends Record<string, unknown>>(target: T, src: Record<
 }
 
 /** Original IDs of the HLM block's logs, before they were copied to hlm~ IDs. */
-export const LEGACY_LOG = /^w\d+(-(mon|tue|wed|thu|fri|sat|sun))?$/;
-
-/** A legacy log document in today's shape: bar speed and trap notes move from speed/trap into extra. */
-export function legacyToStandard(col: 'sessions' | 'weeks', d: Record<string, unknown>): Record<string, unknown> {
-  if (col !== 'sessions') return d;
-  const x = Object.assign({}, d), extra: Record<string, Record<string, unknown>> = {};
-  for (const f of ['speed', 'trap']) {
-    const m = x[f];
-    if (isObj(m)) {
-      for (const [ex, v] of Object.entries(m)) (extra[ex] = extra[ex] || {})[f] = v;
-      delete x[f];
-    }
-  }
-  if (Object.keys(extra).length) x.extra = merge(extra, (x.extra || {}) as Record<string, unknown>);
-  return x;
-}
-
-/** The fields of src that dst does not have, as a fragment for a merge write. */
-export function missingIn(src: Record<string, unknown>, dst: unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k in src) {
-    const v = src[k], t = isObj(dst) ? dst[k] : undefined;
-    if (isObj(v)) {
-      const m = missingIn(v, t);
-      if (Object.keys(m).length) out[k] = m;
-    } else if (t === undefined) out[k] = v;
-  }
-  return out;
-}
-
-/**
- * An extra field (bar speed, notes…) of one exercise in a session. Bar speed and trap notes logged before plans had
- * extra fields sit at speed:{exerciseId} and trap:{exerciseId}; they are read from there until something new is saved.
- */
+/** An extra field (bar speed, notes…) of one exercise in a session, '' when not logged. */
 export function extraVal(s: Session | undefined, exId: string, fid: string): string {
-  if (!s) return '';
-  const v = ((s.extra || {})[exId] || {})[fid];
-  if (v != null) return v;
-  const legacy = fid === 'speed' ? s.speed : fid === 'trap' ? s.trap : undefined;
-  return isObj(legacy) ? legacy[exId] || '' : '';
+  return ((s?.extra || {})[exId] || {})[fid] ?? '';
 }
 
 /**

@@ -34,8 +34,6 @@ export interface StoreData {
   programs: Record<string, Record<string, unknown>>;
   /** settings/main: the 1RM inputs for version 1 programs. */
   settings: OneRepMaxes;
-  /** settings/migration: {hlmLogs: true} once the HLM logs are copied to hlm~ IDs. */
-  migration: Record<string, unknown>;
   /** settings/profile: the lifter's profile. */
   profile: Profile;
 }
@@ -48,7 +46,7 @@ export function oneRepMaxes(d: Record<string, unknown>): OneRepMaxes {
   return {s: v(d.s), b: v(d.b), d: v(d.d)};
 }
 
-const emptyData = (): StoreData => ({sessions: {}, weeks: {}, programs: {}, settings: oneRepMaxes({}), migration: {}, profile: {}});
+const emptyData = (): StoreData => ({sessions: {}, weeks: {}, programs: {}, settings: oneRepMaxes({}), profile: {}});
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 /** A document as the app keeps it: without updatedAt, and with Firestore values reduced to JSON. */
 const clean = (d: Record<string, unknown>) => {
@@ -105,7 +103,6 @@ export function createStore({timers, isOnline, warn = () => {}}: StoreDeps) {
       const d = clean(ch.data);
       if (col === 'settings') {
         if (ch.id === 'main') data.settings = oneRepMaxes(d);
-        else if (ch.id === 'migration') data.migration = d;
         else if (ch.id === 'profile') data.profile = d as Profile;
       } else data[col][ch.id] = d;
     }
@@ -148,8 +145,7 @@ export function createStore({timers, isOnline, warn = () => {}}: StoreDeps) {
     patch(col: Collection, id: string, fragment: Record<string, unknown>) {
       const target = col !== 'settings' ? (data[col][id] = data[col][id] || {})
         : id === 'profile' ? (data.profile as Record<string, unknown>)
-          : id === 'migration' ? data.migration
-            : (data.settings as unknown as Record<string, unknown>);
+          : (data.settings as unknown as Record<string, unknown>);
       merge(target, copy(fragment));
       if (!remote) return;
       const key = col + '/' + id;

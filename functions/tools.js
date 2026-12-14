@@ -1,21 +1,17 @@
 // MCP tools over one user's tracker data. data is the interface in firestore.js (or a fake in tests).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, overlapErrors, PLAN_TEMPLATE, profileErrors} from './program.js';
+import {blockSpans, validateProgram, strictPlanErrors, isoDate, overlapErrors, PLAN_TEMPLATE, profileErrors} from './program.js';
 
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = message => ({isError: true, content: [{type: 'text', text: message}]});
 
 // Logs of one block, at "{blockId}~w4-mon" and "{blockId}~w4". The prefix is removed.
-// The HLM block's logs started at unprefixed IDs (w4-mon); the app copies them to hlm~ IDs and keeps the originals
-// as a backup, so for HLM the copies are used once any exist.
 function logsOf(blockId, docs, week) {
   const out = {};
-  const legacy = blockId === HLM_SPAN.id && !Object.keys(docs).some(id => id.startsWith(blockId + '~'));
   for (const [id, value] of Object.entries(docs)) {
-    let key;
-    if (legacy) { if (id.includes('~')) continue; key = id; }
-    else { if (!id.startsWith(blockId + '~')) continue; key = id.slice(blockId.length + 1); }
+    if (!id.startsWith(blockId + '~')) continue;
+    const key = id.slice(blockId.length + 1);
     if (week != null && key !== 'w' + week && !key.startsWith('w' + week + '-')) continue;
     out[key] = value;
   }
@@ -43,7 +39,7 @@ A plan without views shows no charts and no comparisons.
 Day keys are w{week}-{mon|tue|wed|thu|fri|sat|sun}. Days not listed are rest days.
 Exercise ids are lowercase letters, digits and dashes, unique within a day.
 Logged sets are matched to exercises by id: when editing a block that already has logs, keep the ids of exercises that were logged.
-Blocks may not overlap in dates. The HLM block has id "hlm"; it can be edited but not deleted.
+Blocks may not overlap in dates.
 No longer accepted: version 1 programs, refs, rounding, rpeTable, estimate, and weekMeta ph, n, deload and test.
 
 Example plan:
@@ -54,14 +50,14 @@ export function createMcpServer({uid, data, now}) {
 
   server.registerTool('list_blocks', {
     title: 'List training blocks',
-    description: 'Lists every training block in the HLM tracker in date order (the built-in HLM block first, then uploaded programs), '
+    description: 'Lists every training block in the tracker in date order, '
       + 'and any uploaded program that fails validation with its errors.',
     annotations: {readOnlyHint: true},
   }, async () => {
     const programs = await data.programs(uid);
     const blocks = blockSpans(programs).map(b => {
       const end = new Date(b.start); end.setDate(end.getDate() + b.weeks * 7 - 1);
-      return {id: b.id, name: b.name, start: isoDate(b.start), end: isoDate(end), weeks: b.weeks, builtIn: b.id === HLM_SPAN.id};
+      return {id: b.id, name: b.name, start: isoDate(b.start), end: isoDate(end), weeks: b.weeks};
     });
     const invalid = Object.entries(programs).map(([id, p]) => ({id, name: p?.name, errors: validateProgram(id, p)})).filter(x => x.errors.length);
     return text({blocks, invalid});
@@ -69,12 +65,11 @@ export function createMcpServer({uid, data, now}) {
 
   server.registerTool('get_program', {
     title: 'Get a program',
-    description: 'Returns one program document by id (from list_blocks), the HLM block ("hlm") included.',
+    description: 'Returns one program document by id (from list_blocks).',
     inputSchema: {id: z.string().describe('Program id from list_blocks')},
     annotations: {readOnlyHint: true},
   }, async ({id}) => {
     const programs = await data.programs(uid);
-    if (id === HLM_SPAN.id && !programs[id]) return failure('The HLM block has no editable copy yet. Open the tracker app once while online; it creates the copy, then try again.');
     if (!programs[id]) return failure(`No program with id "${id}". Call list_blocks to see the ids.`);
     return text({id, ...programs[id]});
   });
@@ -83,16 +78,16 @@ export function createMcpServer({uid, data, now}) {
     title: 'Get training logs',
     description: 'Returns what was logged for one block: per-session documents keyed like "w4-mon" '
       + '(sets: {exerciseId: {setIndex: {w: load, r: reps, rpe, time, dist, done}}}, extra: {exerciseId: {fieldId: value}}, notes, done; '
-      + 'older HLM sessions keep bar speed and trap notes at speed and trap) '
+      + ') '
       + 'and per-week documents keyed like "w4" (bw: bodyweight kg, sleep/appetite/motivation 1-5, note). Optionally one week only.',
     inputSchema: {
-      block_id: z.string().describe('Block id from list_blocks, e.g. "hlm"'),
+      block_id: z.string().describe('Block id from list_blocks'),
       week: z.number().int().min(1).max(52).optional().describe('Only this week'),
     },
     annotations: {readOnlyHint: true},
   }, async ({block_id, week}) => {
     const programs = await data.programs(uid);
-    if (block_id !== HLM_SPAN.id && !programs[block_id]) return failure(`No block with id "${block_id}". Call list_blocks to see the ids.`);
+    if (!programs[block_id]) return failure(`No block with id "${block_id}". Call list_blocks to see the ids.`);
     const [sessions, weeks] = await Promise.all([data.sessions(uid), data.weeks(uid)]);
     return text({block_id, week: week ?? null, sessions: logsOf(block_id, sessions, week), weeks: logsOf(block_id, weeks, week)});
   });
@@ -107,7 +102,7 @@ export function createMcpServer({uid, data, now}) {
     title: 'Save a program',
     description: 'Creates or replaces a training block in the tracker: give its id and the program (a JSON document, see program_format). '
       + 'The program is validated and checked for date overlap with other blocks; nothing is saved if there are errors. '
-      + 'A replaced program is kept in its version history and can be restored. To edit the current HLM block use id "hlm".',
+      + 'A replaced program is kept in its version history and can be restored.',
     inputSchema: {
       id: z.string().describe('Program id: 1-40 lowercase letters, digits or dashes, e.g. spring-block-2027'),
       program: z.record(z.string(), z.any()).describe('Program document'),
@@ -126,11 +121,10 @@ export function createMcpServer({uid, data, now}) {
 
   server.registerTool('delete_program', {
     title: 'Delete a program',
-    description: 'Deletes an uploaded program. Its logs stay in the tracker and the program is kept in version history. The HLM block cannot be deleted.',
+    description: 'Deletes a program. Its logs stay in the tracker and the program is kept in version history.',
     inputSchema: {id: z.string().describe('Program id from list_blocks')},
     annotations: {destructiveHint: true},
   }, async ({id}) => {
-    if (id === HLM_SPAN.id) return failure('The HLM block cannot be deleted. Use save_program with id "hlm" to change it.');
     const r = await data.deleteProgram(uid, id, now());
     if (!r.existed) return failure(`No program with id "${id}".`);
     return text({deleted: id, savedVersion: r.versionId});

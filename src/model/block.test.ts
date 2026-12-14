@@ -15,9 +15,9 @@ describe('planBlock', () => {
     expect(b.checkin.map(c => c.id)).toEqual(['bw', 'sleep', 'note']);
   });
 
-  test('log IDs are prefixed with the block id, unless the block still reads legacy IDs', () => {
+  test('log IDs are prefixed with the block id', () => {
     expect(b.prefix).toBe('test~');
-    expect(planBlock('hlm', testPlan(), true).prefix).toBe('');
+    expect(planBlock('hlm', testPlan()).prefix).toBe('hlm~');
   });
 
   test('knows which kinds of work the plan logs', () => {

@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest';
-import {autoDone, extraVal, legacyToStandard, LEGACY_LOG, logsOf, merge, missingIn, sessionId, weekId} from './logs';
+import {autoDone, extraVal, logsOf, merge, sessionId, weekId} from './logs';
 import type {Session} from './logs';
 
 describe('log IDs', () => {
@@ -18,11 +18,6 @@ describe('log IDs', () => {
     expect(logs.session(1, 1)).toBeUndefined();
     expect(logs.week(1)).toEqual({bw: '80'});
   });
-
-  test('legacy IDs are the unprefixed session and week IDs only', () => {
-    for (const id of ['w4-mon', 'w11-sun', 'w4']) expect(LEGACY_LOG.test(id)).toBe(true);
-    for (const id of ['hlm~w4-mon', 'w4-xyz', 'main', 'w-mon']) expect(LEGACY_LOG.test(id)).toBe(false);
-  });
 });
 
 describe('merge', () => {
@@ -38,49 +33,12 @@ describe('merge', () => {
   test('an object replaces a non-object', () => expect(merge({a: 'x'}, {a: {y: 1}})).toEqual({a: {y: 1}}));
 });
 
-describe('legacyToStandard', () => {
-  test('moves bar speed and trap notes into extra, keyed by exercise', () => {
-    const d = {sets: {}, speed: {'bench-top': 'Fast'}, trap: {'bench-top': 'fine', 'dead-top': 'tight'}, notes: 'ok'};
-    expect(legacyToStandard('sessions', d)).toEqual({sets: {}, notes: 'ok',
-      extra: {'bench-top': {speed: 'Fast', trap: 'fine'}, 'dead-top': {trap: 'tight'}}});
-  });
-  test('extra already in the document wins over the legacy value', () => {
-    const d = {speed: {bench: 'Slow'}, extra: {bench: {speed: 'Fast'}}};
-    expect(legacyToStandard('sessions', d)).toEqual({extra: {bench: {speed: 'Fast'}}});
-  });
-  test('leaves its input unchanged', () => {
-    const d = {speed: {bench: 'Fast'}};
-    legacyToStandard('sessions', d);
-    expect(d).toEqual({speed: {bench: 'Fast'}});
-  });
-  test('week documents and sessions without legacy fields pass through', () => {
-    const w = {bw: '80', speed: {x: 'y'}};
-    expect(legacyToStandard('weeks', w)).toBe(w);
-    expect(legacyToStandard('sessions', {notes: 'n'})).toEqual({notes: 'n'});
-  });
-});
-
-describe('missingIn', () => {
-  test('everything is missing from nothing', () => {
-    expect(missingIn({a: 1, b: {c: 2}}, undefined)).toEqual({a: 1, b: {c: 2}});
-  });
-  test('only fields the destination lacks; its own values are never overwritten', () => {
-    const src = {sets: {bench: {'0': {w: '100', r: '5'}, '1': {w: '90'}}}, notes: 'old'};
-    const dst = {sets: {bench: {'0': {w: '102.5'}}}, notes: 'new'};
-    expect(missingIn(src, dst)).toEqual({sets: {bench: {'0': {r: '5'}, '1': {w: '90'}}}});
-  });
-  test('nothing missing gives an empty fragment', () => expect(missingIn({a: {b: 1}}, {a: {b: 2}})).toEqual({}));
-});
-
 describe('extraVal', () => {
-  const s: Session = {extra: {bench: {speed: 'Fast'}}, speed: {bench: 'Slow', dead: 'Grind'}, trap: {dead: 'tight'}};
+  const s: Session = {extra: {bench: {speed: 'Fast'}}};
   test('the extra value when there is one', () => expect(extraVal(s, 'bench', 'speed')).toBe('Fast'));
-  test('else the legacy bar speed or trap value', () => {
-    expect(extraVal(s, 'dead', 'speed')).toBe('Grind');
-    expect(extraVal(s, 'dead', 'trap')).toBe('tight');
-  });
-  test('other fields have no legacy fallback', () => expect(extraVal({notes: 'x'} as Session, 'dead', 'notes')).toBe(''));
   test('nothing logged is empty', () => {
+    expect(extraVal(s, 'bench', 'notes')).toBe('');
+    expect(extraVal(s, 'dead', 'speed')).toBe('');
     expect(extraVal(undefined, 'bench', 'speed')).toBe('');
     expect(extraVal({}, 'bench', 'speed')).toBe('');
   });

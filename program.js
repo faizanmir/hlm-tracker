@@ -1,15 +1,12 @@
-// Program model shared by the web app (index.html) and the MCP server (functions/).
+// Program model shared by the web app (src/) and the MCP server (functions/).
 // Pure functions only: no DOM, no Firebase, no clock. functions/ gets a copy at deploy time (see firebase.json predeploy).
-
-// The built-in HLM block's dates, for overlap checks. Its loads live in index.html (buildDay).
-export const HLM_SPAN={id:'hlm',name:'HLM Block',start:'2026-10-05',weeks:11};
 
 export const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 export function dstr(x){return x.getDate()+' '+MON[x.getMonth()]}
 export const LIFTS=['squat','bench','dead'];
 export const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
-// Blocks are program documents in users/{uid}/programs/{id}. Their logs use document IDs prefixed "{id}~",
-// except id "hlm" (the HLM block made editable), whose logs keep the original unprefixed IDs.
+// Blocks are program documents in users/{uid}/programs/{id}. Their logs use document IDs prefixed "{id}~".
+// Version 1 shape, still validated so stored version 1 programs can be listed as needing a fix:
 // Shape: {name, start:"YYYY-MM-DD" (a Monday), weeks, notes?, warmup?:[text],
 //   weekMeta?:{"1":{label, ph:"vol|int|del|test", n?, deload?, test?, rule?, scheme?}},
 //   days:{"w1-mon":{type:"train|recovery|rest", title?, text?, warmup?:[text], items?:[{id, name, lift?, main?, singles?, rpe?, note?,
@@ -270,10 +267,8 @@ export function profileErrors(p){
     else e.push(`${k} is not a profile field`)}
   return e}
 
-// Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
+// Every valid program's dates, in date order. Input: {programId: programDoc}.
 export function blockSpans(programs){
   const list=[];
   for(const [id,p] of Object.entries(programs||{}))if(!validateProgram(id,p).length)list.push({id,name:p.name,start:parseDate(p.start),weeks:p.weeks});
-  // A valid programs/hlm document replaces the built-in HLM block's dates.
-  if(!list.some(b=>b.id===HLM_SPAN.id))list.push({id:HLM_SPAN.id,name:HLM_SPAN.name,start:parseDate(HLM_SPAN.start),weeks:HLM_SPAN.weeks});
   return list.sort((a,b)=>a.start-b.start)}
