@@ -29,6 +29,18 @@ function requestFacts(req) {
   };
 }
 
+// The parts of an error response body that are safe to log: the error code and its human message, from an OAuth error
+// ({error, error_description|message}) or a JSON-RPC error ({error: {code, message}}). Anything else in the body (extra
+// fields, the SDK's error data, HTML pages) is never logged, so a future error path cannot leak a secret through it.
+export function errorSummary(body) {
+  let x;
+  try { x = JSON.parse(body); } catch { return body ? {format: 'non-json'} : {}; }
+  const e = x && x.error;
+  const str = v => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 200) : undefined);
+  if (e && typeof e === 'object') return {error: str(e.code), message: str(e.message)};
+  return {error: str(e), message: str(x && (x.error_description ?? x.message))};
+}
+
 // Logs every response with status 400 or above, and every exception, as one structured line each.
 // The response body is captured from res.end, which both Express helpers and the MCP transport finish with.
 function logErrors(req, res, log) {
@@ -39,7 +51,7 @@ function logErrors(req, res, log) {
     return end.call(this, chunk, ...rest);
   };
   res.on('finish', () => {
-    if (res.statusCode >= 400) log('warn', 'http error', {status: res.statusCode, response: body.slice(0, 500), ...requestFacts(req)});
+    if (res.statusCode >= 400) log('warn', 'http error', {status: res.statusCode, ...errorSummary(body), ...requestFacts(req)});
   });
 }
 

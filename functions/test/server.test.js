@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {createOAuth} from '../oauth.js';
-import {createHandler} from '../app.js';
+import {createHandler, errorSummary} from '../app.js';
 import {createMcpServer} from '../tools.js';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
@@ -339,7 +339,7 @@ test('error responses are logged with their reason, successes are not, and no se
   assert.ok(lines.some(l => l === '401 /mcp tools/list'), lines.join('\n'));
   const tok = logged.find(l => l.path === '/token');
   assert.equal(tok.grantType, 'authorization_code');
-  assert.match(tok.response, /invalid_grant/);
+  assert.equal(tok.error, 'invalid_grant');
   assert.ok(!logged.some(l => l.status < 400), 'successful requests are not logged');
   const text = JSON.stringify(logged);
   assert.ok(!/not-a-real-code|Bearer|tok\d+-|code_verifier/.test(text), 'no codes, tokens or verifiers in logs: ' + text);
@@ -361,4 +361,13 @@ test('an exception is logged and answered with 500', async () => {
   assert.deepEqual(ex.rpc, ['tools/list']);
   assert.ok(logged.some(l => l.status === 500), 'the 500 response is logged too');
   assert.ok(!JSON.stringify(logged).includes(access_token));
+});
+
+test('only the error code and message of an error body are logged', () => {
+  assert.deepEqual(errorSummary('{"error":"invalid_grant","error_description":"Code expired.","refresh_token":"secret-1"}'), {error: 'invalid_grant', message: 'Code expired.'});
+  assert.deepEqual(errorSummary('{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error","data":"secret-2"},"id":null}'), {error: '-32700', message: 'Parse error'});
+  assert.deepEqual(errorSummary('{"error":"not_owner","message":"This tracker belongs to a different Google account."}'), {error: 'not_owner', message: 'This tracker belongs to a different Google account.'});
+  assert.deepEqual(errorSummary('<html>secret-3</html>'), {format: 'non-json'});
+  assert.deepEqual(errorSummary(''), {});
+  assert.ok(!JSON.stringify(errorSummary('{"error":{"code":1,"message":"x","token":"secret-4"}}')).includes('secret'));
 });
