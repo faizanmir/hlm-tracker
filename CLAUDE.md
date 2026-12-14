@@ -1,7 +1,8 @@
 # CLAUDE.md — HLM Block Tracker: hosting handoff
 
-You are picking this up from a previous Claude session. The app is **built and tested**; your job is to
-**provision Firebase and host it on GitHub Pages**, then verify it end to end. Don't redesign or refactor the app.
+The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is being migrated, one deployable step at a
+time, to React + Vite + TypeScript: step 1 (Vite and TypeScript shell, Firebase Hosting) is done; the app code itself is
+still the original vanilla module in `src/main.js`. The old GitHub Pages address redirects to the new one.
 
 ## What this is
 
@@ -12,7 +13,8 @@ kg / reps / RPE / done per set, plus bar speed, left-trap notes, session notes, 
 recovery log (bodyweight, sleep/appetite/motivation 1–5) and the Week 11 max estimate.
 
 Decisions already made by the user — do not reopen them:
-- **Hosting:** GitHub Pages, **new public repo**.
+- **Hosting:** Firebase Hosting, built with Vite. Public repo on GitHub.
+- **Front end:** React + Vite + TypeScript (migration in progress), tests with Vitest + React Testing Library.
 - **Backend:** Firebase **Firestore**.
 - **Auth:** **Google sign-in** (Firebase Auth); data locked to the signed-in user's UID.
 
@@ -20,13 +22,15 @@ Decisions already made by the user — do not reopen them:
 
 | File | Purpose |
 |---|---|
-| `index.html` | The whole app (HTML + CSS + one `<script type="module">`). Imports the Firebase JS SDK v10.12.2 from `www.gstatic.com` and `./config.js`. |
-| `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. | `index.html` imports it as `./program.js?v=<tag>`: change the tag (in both local imports) whenever `program.js` or `config.js` changes, or browsers can mix cached old and new files for 10 minutes.
+| `index.html` | Page markup and CSS. Vite's entry: it loads `src/main.js`. |
+| `src/main.js` | The app (one module): state, Firestore sync, rendering, events. Imports Firebase from npm (`firebase@10.12.2`), `../program.js` and `../config.js`. |
+| `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
+| `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |
 | `firestore.rules` | Security rules: only `users/{uid}/**` is readable/writable, and only by that uid. Everything else is denied. |
-| `firebase.json` | Points the Firebase CLI at `firestore.rules` (used for `firebase deploy --only firestore:rules`). |
+| `firebase.json` | Firestore rules, functions, and hosting (`dist/`, built before each deploy; `index.html` no-cache, `assets/` cached for a year). |
+| `docs/index.html` | The page GitHub Pages serves at the old address: it redirects to the Firebase Hosting URL. |
 | `functions/` | MCP server (Cloud Function `mcp`, asia-south1, Node 22). Connector URL `https://mcp-993488959745.asia-south1.run.app/mcp`. OAuth 2.1 with DCR + PKCE; sign-in is Firebase Google sign-in, owner only (`OWNER_UID` in gitignored `functions/.env`). Tests: `cd functions && npm test`. Deploy: `firebase deploy --only functions`. |
-| `.nojekyll` | Stops GitHub Pages from running Jekyll. |
 | `README.md` | Human-readable setup notes (the same steps as below, in short). |
 
 ## Architecture (enough to debug, not to rewrite)
@@ -65,8 +69,8 @@ Decisions already made by the user — do not reopen them:
 - **Reads** use one `onSnapshot` per collection under `users/{uid}`. A document with an unsent local edit skips
   incoming snapshots. The page doesn't redraw while an input has focus (`requestRender` waits).
 - **Offline:** `initializeFirestore(..., {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})})`.
-- **Auth:** `signInWithPopup(GoogleAuthProvider)`. The popup is used on purpose, not a redirect: redirect sign-in on a third-party
-  `github.io` domain breaks under browser storage partitioning.
+- **Auth:** `signInWithPopup(GoogleAuthProvider)`. The popup is used on purpose, not a redirect: redirect sign-in breaks under browser storage
+  partitioning when the page's domain (`*.web.app`) differs from the auth domain (`*.firebaseapp.com`).
 - **Backup:** Block tab → "Your data" → Export JSON / Import JSON (batch write) / Sign out.
 - The glue code was tested against in-memory stubs of the Firebase SDK: fragment writes, snapshot round-trip, gate screens.
   **It has never run against a real Firebase project.** Treat the first real run as the real test.
@@ -114,35 +118,28 @@ Access is enforced by the rules plus sign-in.
 
 ### 5. Google sign-in (the user does this in the console; the CLI can't)
 Firebase console → Authentication → Get started → Sign-in method → **Google → Enable** (choose a support email) → Save.
-Then go to Authentication → Settings → **Authorized domains** → add `<github-username>.github.io`.
-(`localhost` is already listed.) Walk the user through it and wait for confirmation.
+`localhost` and the project's `*.web.app` and `*.firebaseapp.com` domains are authorized by default. Walk the user through it and wait for confirmation.
 
-### 6. Local smoke test before pushing
+### 6. Local smoke test
 ```bash
-python3 -m http.server 8080   # ES modules need http://, not file://
+npm install && npm run dev      # http://localhost:5173 (localhost is an authorized sign-in domain)
 ```
-Open http://localhost:8080 → Sign in with Google → tick one set → check that the Firestore console shows
-`users/<uid>/sessions/w?-???` holding only the fields you touched.
+Sign in with Google → tick one set → check that the Firestore console shows `users/<uid>/sessions/<id>`
+holding only the fields you touched.
 
-### 7. GitHub repo and Pages
+### 7. Deploy
 ```bash
-git init -b main && git add . && git commit -m "HLM block tracker"
-gh repo create hlm-tracker --public --source . --push
-gh api -X POST repos/{owner}/hlm-tracker/pages -f "source[branch]=main" -f "source[path]=/"
-gh api repos/{owner}/hlm-tracker/pages --jq .html_url    # usually https://<user>.github.io/hlm-tracker/
+firebase deploy --only hosting     # runs npm run build first, then publishes dist/
+firebase deploy --only functions   # the MCP server, when functions/ or program.js changed
 ```
-The first Pages build takes about a minute.
+Push to GitHub as usual; GitHub Pages serves only `docs/` (the redirect), so a push does not deploy the app.
 
 ### 8. Verify on the live URL (desktop, then phone)
-1. The sign-in screen appears; Google popup sign-in succeeds. An `auth/unauthorized-domain` error means step 5's domain wasn't added.
+1. The sign-in screen appears; Google popup sign-in succeeds. `*.web.app` is an authorized domain by default.
 2. Train tab opens on today's week and day. Ticking an empty set fills in the prescribed kg and reps; the status shows Saving… → Saved.
 3. Open the same day on a second device: the tick appears live.
 4. In an incognito window signed into a different Google account, the logs are empty (the rules isolate users).
 5. Block tab → Export JSON downloads a file.
-
-## Alternative, only if the user asks
-Firebase Hosting instead of Pages: add `"hosting": {"public": ".", "ignore": ["firebase.json", "**/.*", "CLAUDE.md", "README.md"]}`
-to `firebase.json` and run `firebase deploy --only hosting`. You get a `*.web.app` URL, and its domain is authorized for sign-in automatically.
 
 ## Open question for the user (not a blocker)
 The spreadsheet has **Overhead Press** on Thursdays (and in the deloads). The user earlier mentioned permanently replacing OHP
@@ -152,4 +149,5 @@ with a **Machine Shoulder Press**. Ask whether to rename it. If yes, change the 
 ## Don't
 - Change exercise IDs in a plan that has logs (stored data is keyed by exercise ID).
 - Switch auth to redirect, loosen `firestore.rules`, or add an email allowlist to the rules (the repo is public).
-- Add a build step or framework. It's deliberately a static, no-build site.
+- Add dependencies beyond the agreed migration set (react, react-dom, firebase, vite, @vitejs/plugin-react, typescript,
+  @types/react, @types/react-dom, vitest, @testing-library/react, @testing-library/user-event, jsdom) without asking.

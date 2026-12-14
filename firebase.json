@@ -5,7 +5,51 @@
   "functions": {
     "source": "functions",
     "runtime": "nodejs22",
-    "ignore": ["node_modules", "test", ".gitignore"],
-    "predeploy": ["cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\""]
+    "ignore": [
+      "node_modules",
+      "test",
+      ".gitignore"
+    ],
+    "predeploy": [
+      "cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\""
+    ]
+  },
+  "hosting": {
+    "public": "dist",
+    "predeploy": [
+      "npm --prefix \"$PROJECT_DIR\" run build"
+    ],
+    "ignore": [
+      "**/.*"
+    ],
+    "headers": [
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      }
+    ]
   }
 }

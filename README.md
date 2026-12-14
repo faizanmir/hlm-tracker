@@ -1,7 +1,7 @@
 # HLM Block Tracker
 
 Day-by-day tracker for the 11-week HLM powerlifting block (5 Oct – 20 Dec 2026).
-Static site on GitHub Pages; data in Firebase Firestore behind Google sign-in.
+Built with Vite, hosted on Firebase Hosting (https://hlm-tracker-jmelu.web.app); data in Firebase Firestore behind Google sign-in.
 
 ## Data model
 
@@ -21,15 +21,15 @@ Firestore's persistent local cache keeps the app usable offline; writes sync on 
 2. **Firestore** — Build → Firestore Database → Create database → production mode → region `asia-south1` (Mumbai).
    Rules tab → paste `firestore.rules` → Publish.
 3. **Auth** — Build → Authentication → Get started → Sign-in method → Google → Enable.
-   Settings → Authorized domains → add `<your-github-username>.github.io`.
 4. **Web app** — Project settings → Your apps → `</>` (Web) → register → copy the config object into `config.js`.
-5. **GitHub Pages** — push this folder to a public repo → Settings → Pages → Deploy from branch → `main` / root.
-   Site goes live at `https://<user>.github.io/<repo>/`.
+5. **Deploy** — `firebase deploy --only hosting` builds the app and publishes it at `https://<project-id>.web.app`.
 
 ## Local dev
 
 ```
-python3 -m http.server 8080   # ES modules need http://, not file://
+npm install
+npm run dev     # http://localhost:5173
+npm run build   # type-check, then write dist/
 ```
 Add `localhost` to Firebase authorized domains (it is there by default).
 
