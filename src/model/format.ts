@@ -30,3 +30,8 @@ export function scaleRange(c: {min?: number; max?: number}): [number, number] {
 export function fmtSet(b: {w: number; r: number | ''; rpe: number | ''} | null): string {
   return b ? `${fmt(b.w)} × ${b.r}${b.rpe !== '' ? ' @ ' + b.rpe : ''}` : '–';
 }
+
+/** A training volume: tonnes above 1000 kg ("12.3 t"), else the number and the plan's units. */
+export function fmtVol(v: number, units: string): string {
+  return units === 'kg' && v >= 1000 ? (v / 1000).toFixed(1) + ' t' : v + ' ' + units;
+}

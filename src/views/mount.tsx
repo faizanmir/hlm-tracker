@@ -5,6 +5,8 @@ import {createRoot} from 'react-dom/client';
 import type {Root} from 'react-dom/client';
 import type {Block} from '../model/block';
 import {BlockTab} from './BlockTab';
+import {CompareTab} from './CompareTab';
+import type {CompareTabProps} from './CompareTab';
 import type {BlockTabProps} from './BlockTab';
 import {EmptyState} from './EmptyState';
 import type {EmptyStateProps} from './EmptyState';
@@ -41,3 +43,4 @@ export const rulesView = (block: Block) => <Rules blockName={block.name} section
 
 export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;
 export const emptyView = (props: EmptyStateProps) => <EmptyState {...props} />;
+export const compareView = (props: CompareTabProps) => <CompareTab {...props} />;

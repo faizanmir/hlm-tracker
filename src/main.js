@@ -5,14 +5,15 @@ import {firebaseConfig} from "../config.js";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,
   DEFAULT_FIELDS,LOG_KEY,upgradeV1,estimateMax} from "../program.js";
 import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
-import {fmt,parseTime,fmtTime,scaleRange,fmtSet} from "./model/format";
+import {fmt,parseTime,fmtTime,scaleRange,fmtSet,fmtVol as fmtVolIn} from "./model/format";
 import {newUpload,checkUpload} from "./model/upload";
+import {CHART,weekX,valueY,bars,lineRange,line} from "./model/charts";
 import {planBlock,pickBlock as pickBlockIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {sharedView,rulesView,blockView,emptyView} from "./views/mount";
+import {sharedView,rulesView,blockView,emptyView,compareView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -158,7 +159,7 @@ function prevText(w,ex,prev,cur){
   else if(!isNaN(pw)&&cw===pw&&cr===pr)t+=' · matched';
   return t}
 function prevLine(w,d,ex,si,cur,idp){const p=prevEntry(w,d,ex,si);return p?`<span class="prev" id="pv-${idp}">${prevText(w,ex,p,cur)}</span>`:''}
-const fmtVol=v=>B.units==='kg'&&v>=1000?(v/1000).toFixed(1)+' t':v+' '+B.units;
+const fmtVol=v=>fmtVolIn(v,B.units);
 // Encouraging summary built only from what was actually logged: no praise for work that isn't there.
 function weekPraise(w){
   const st=weekStats(w),k=B.wk(w);
@@ -177,22 +178,20 @@ function weekPraise(w){
   if(logged.length&&logged.every(c=>st.ck[c.id]!=null))lines.push('Recovery fully logged. That keeps the plan honest.');
   return {big,lines}}
 // Small SVG charts across every week of the block. The selected week is drawn in the accent colour.
-const CW=330,CH=120,PL=30,PR=8,PT=14,PB=18;
-const cx=i=>PL+(i-0.5)*(CW-PL-PR)/B.weeks;
-function chartFrame(lo,hi,fmtY){let g='';for(const v of [lo,hi]){const y=cy(v,lo,hi);g+=`<line x1="${PL}" x2="${CW-PR}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${PL-4}" y="${y+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${fmtY(v)}</text>`}
+const {width:CW,height:CH,padLeft:PL,padRight:PR,padTop:PT,padBottom:PB}=CHART;
+const cx=i=>weekX(i,B.weeks);
+function chartFrame(lo,hi,fmtY){let g='';for(const v of [lo,hi]){const y=valueY(v,lo,hi);g+=`<line x1="${PL}" x2="${CW-PR}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${PL-4}" y="${y+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${fmtY(v)}</text>`}
   for(let i=1;i<=B.weeks;i++)g+=`<text x="${cx(i)}" y="${CH-4}" text-anchor="middle" font-size="9" style="fill:var(--muted)">W${i}</text>`;return g}
-function cy(v,lo,hi){return PT+(CH-PT-PB)*(1-(hi===lo?0.5:(v-lo)/(hi-lo)))}
-function barChart(vals,sel,fmtY,fmtV){const hi=Math.max(1,...vals.map(v=>v||0));let g=chartFrame(0,hi,fmtY);const bw=(CW-PL-PR)/B.weeks*0.6;
-  vals.forEach((v,i)=>{if(!v)return;const y=cy(v,0,hi);g+=`<rect x="${cx(i+1)-bw/2}" y="${y}" width="${bw}" height="${CH-PB-y}" rx="2" style="fill:${i+1===sel?'var(--accent)':'var(--sunk)'};stroke:var(--line)"/>`;
-    if(i+1===sel)g+=`<text x="${cx(i+1)}" y="${y-3}" text-anchor="middle" font-size="9.5" font-weight="600" style="fill:var(--ink)">${fmtV(v)}</text>`});
+function barChart(vals,sel,fmtY,fmtV){const b=bars(vals,B.weeks);let g=chartFrame(0,b.hi,fmtY);
+  for(const r of b.bars){g+=`<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="2" style="fill:${r.week===sel?'var(--accent)':'var(--sunk)'};stroke:var(--line)"/>`;
+    if(r.week===sel)g+=`<text x="${cx(r.week)}" y="${r.y-3}" text-anchor="middle" font-size="9.5" font-weight="600" style="fill:var(--ink)">${fmtV(r.value)}</text>`}
   return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>`}
-function lineChart(series,sel,fmtY,fixed){const all=series.flatMap(s=>s.vals).filter(v=>v!=null);if(!all.length)return '<p class="note">Nothing logged yet.</p>';
-  let lo=fixed?fixed[0]:Math.min(...all),hi=fixed?fixed[1]:Math.max(...all);if(!fixed){const pad=Math.max(1,(hi-lo)*0.15);lo=Math.floor(lo-pad);hi=Math.ceil(hi+pad)}
+function lineChart(series,sel,fmtY,fixed){const range=lineRange(series.flatMap(s=>s.vals),fixed);if(!range)return '<p class="note">Nothing logged yet.</p>';
+  const [lo,hi]=range;
   let g=chartFrame(lo,hi,fmtY);g+=`<line x1="${cx(sel)}" x2="${cx(sel)}" y1="${PT-6}" y2="${CH-PB}" style="stroke:var(--accent);stroke-dasharray:2 3"/>`;
-  for(const s of series){const pts=s.vals.map((v,i)=>v==null?null:[cx(i+1),cy(v,lo,hi)]);
-    const path=pts.reduce((a,p,i)=>p?a+(a&&pts[i-1]?' L':' M')+p[0].toFixed(1)+' '+p[1].toFixed(1):a,'');
-    g+=`<path d="${path}" fill="none" style="stroke:${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
-    pts.forEach((p,i)=>{if(p)g+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i+1===sel?3.5:2.2}" style="fill:${s.color}"><title>W${i+1} ${esc(s.name)}: ${s.vals[i]}</title></circle>`})}
+  for(const s of series){const l=line(s.vals,B.weeks,lo,hi);
+    g+=`<path d="${l.path}" fill="none" style="stroke:${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    for(const p of l.points)g+=`<circle cx="${p.x}" cy="${p.y}" r="${p.week===sel?3.5:2.2}" style="fill:${s.color}"><title>W${p.week} ${esc(s.name)}: ${p.value}</title></circle>`}
   return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>${series.length>1?`<div class="legend">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`:''}`}
 const SERIES_COLORS=['var(--vol)','var(--int)','var(--test)','var(--accent)','var(--done)','var(--warn)','var(--ink)'];
 const SCALE_COLORS=['var(--accent)','var(--done)','var(--warn)','var(--vol)','var(--int)','var(--test)','var(--ink)'];
@@ -210,28 +209,6 @@ function renderProgress(w){
   for(const f of B.checkin.filter(x=>x.type==='number'))c+=chart(f.label+(f.unit?` (${f.unit})`:''),lineChart([{name:f.label,color:'var(--ink)',vals:st.map(x=>x.ck[f.id])}],w,v=>v));
   for(const g of scaleGroups())c+=chart(`Recovery markers (${g.range.join('–')})`,lineChart(g.fields.map((f,i)=>({name:f.label,color:SCALE_COLORS[i%SCALE_COLORS.length],vals:st.map(x=>x.ck[f.id])})),w,v=>v,g.range));
   return h+`<div class="card"><h3>Block progress</h3><div class="charts">${c}</div></div>`}
-// All weeks side by side. Each cell shows the change from the previous week that has a value.
-function renderCompare(){
-  const st=[null];for(let i=1;i<=B.weeks;i++)st.push(weekStats(i));
-  const wks=[...Array(B.weeks)].map((_,i)=>i+1);const cur=w=>TODAY.w===w?' curw':'';
-  const row=(label,get,show,opt={})=>{let h=`<tr><td>${esc(label)}</td>`;let last=null;
-    for(const w of wks){const v=get(st[w]);let ch='';
-      if(v!=null&&last!=null&&v!==last&&!opt.noDelta){const d=v-last;ch=`<small class="${d>0&&!opt.neutral?'up':''}">${d>0?'▲ +':'▼ '}${opt.dfmt?opt.dfmt(Math.abs(d)):fmt(+Math.abs(d).toFixed(2))}</small>`}
-      h+=`<td class="num${cur(w)}">${v==null?'–':show(v,st[w])}${ch}</td>`;if(v!=null)last=v}
-    return h+'</tr>'};
-  const U=' '+B.units;
-  let h=`<div class="head"><div class="eyebrow">Weeks 1–${B.weeks}</div><h2>Week by week</h2><p class="rule">Each cell shows the change from the last week that has a value. Tap a week to open it.</p></div>`;
-  h+=`<div class="card tbl cmp"><table><thead><tr><th>Metric</th>${wks.map(w=>`<th class="num ph-${B.wk(w).ph}${cur(w)}"><button data-goto="${w}" style="color:var(--ph)">W${w}<br>${esc(B.wk(w).label)}</button></th>`).join('')}</tr></thead><tbody>`;
-  h+=row('Sets done',x=>x.done?x.pct:null,(v,x)=>`${x.done}/${x.total}<small>${v}%</small>`,{noDelta:1});
-  if(B.has.volume)h+=row('Volume',x=>x.vol||null,v=>fmtVol(v),{dfmt:fmtVol});
-  if(B.has.distance)h+=row('Distance',x=>x.dist||null,v=>fmt(v)+' '+B.distanceUnit,{dfmt:d=>fmt(+d.toFixed(2))+' '+B.distanceUnit});
-  if(B.has.time)h+=row('Time',x=>x.mins||null,v=>v+' min',{dfmt:d=>d+' min'});
-  for(const n of B.series)h+=row(n+' top set',x=>x.top[n],v=>fmt(v)+U,{dfmt:d=>fmt(d)+U});
-  for(const f of B.checkin.filter(x=>x.type==='number')){const u=f.unit?' '+esc(f.unit):'';h+=row(f.label,x=>x.ck[f.id],v=>fmt(v)+u,{neutral:1,dfmt:d=>fmt(+d.toFixed(1))+u})}
-  for(const f of B.checkin.filter(x=>x.type==='scale'))h+=row(f.label,x=>x.ck[f.id],v=>v+'/'+scaleRange(f)[1]);
-  h+=`</tbody></table></div>`;
-  return h}
-
 // ---------- Render ----------
 function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
 // ---------- React views: props and actions ----------
@@ -283,7 +260,8 @@ function render(){
   const app=$('app');
   if(v.tab==='block')appView.show(blockView(blockProps()));
   else if(v.tab==='rules')appView.show(rulesView(B));
-  else{appView.release();app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):v.tab==='week'?renderWeekLog(v.week):renderCompare()}
+  else if(v.tab==='compare')appView.show(compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek}));
+  else{appView.release();app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):renderWeekLog(v.week)}
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
 }
 
@@ -409,7 +387,6 @@ const app=$('app');
 app.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const {week:w,day:d}=S.view;
   if(t.id==='signin'){signIn();return}
-  if(t.dataset.goto){blockActions.goToWeek(+t.dataset.goto);return}
   if(t.dataset.rate){const wl=getWeek(w,true);const n=+t.dataset.n;patchWeek(w,{[t.dataset.rate]:wl[t.dataset.rate]===n?null:n});render();return}
   if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
   if(t.dataset.act==='set'){const row=t.closest('.row');const exId=row.dataset.ex,si=+row.dataset.si;const s=getSess(w,d,true);

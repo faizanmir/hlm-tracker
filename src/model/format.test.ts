@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest';
-import {fmt, fmtTime, parseTime, scaleRange, fmtSet} from './format';
+import {fmt, fmtTime, parseTime, scaleRange, fmtSet, fmtVol} from './format';
 
 describe('fmt', () => {
   test('whole numbers have no decimals', () => expect(fmt(100)).toBe('100'));
@@ -58,4 +58,10 @@ describe('fmtSet', () => {
   test('load, reps and RPE', () => expect(fmtSet({w: 102.5, r: 3, rpe: 8.5})).toBe('102.5 × 3 @ 8.5'));
   test('no RPE logged', () => expect(fmtSet({w: 80, r: 5, rpe: ''})).toBe('80 × 5'));
   test('no set', () => expect(fmtSet(null)).toBe('–'));
+});
+
+describe('fmtVol', () => {
+  test('tonnes from 1000 kg, one decimal', () => expect(fmtVol(12345, 'kg')).toBe('12.3 t'));
+  test('below 1000 kg in kg', () => expect(fmtVol(999, 'kg')).toBe('999 kg'));
+  test('pounds never become tonnes', () => expect(fmtVol(5000, 'lb')).toBe('5000 lb'));
 });
