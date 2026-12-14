@@ -180,7 +180,7 @@ function render(){
   const {list}=allBlocks();
   if(!list.length){page.show(shellView(base,v.tab==='profile'?profileContent():emptyView(emptyProps())));return}
   applyBlock(pickBlock(list));
-  const header={...base,title:B.name,sub:`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`,
+  const header={...base,title:B.name,brand:false,sub:`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`,
     picker:list.length<2?null:{blocks:list,selected:B.id,onPick:pickActions},
     nav:{block:B,logs:logs(),tab:v.tab,week:v.week,day:v.day,today:TODAY,...navActions},
     footer:S.rest?restTimerView({rest:S.rest,clock:browserClock,...restActions}):null};
