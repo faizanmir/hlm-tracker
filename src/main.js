@@ -9,9 +9,11 @@ import {tickFragment} from "./model/train";
 import {planBlock,pickBlock as pickBlockIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
+import {restAfterTick,addRestTime} from "./model/rest";
+import {browserRestDevice,browserClock} from "./restDevice";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView,profileView} from "./views/mount";
+import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView,profileView,restTimerView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 // The clock: the only place the app reads the current date.
@@ -41,7 +43,8 @@ function applyBlock(b){
 // Synced data lives in the store (D is its data); S holds what this page alone knows: who is signed in and what is on screen.
 const store=createStore({timers:{set:(fn,ms)=>setTimeout(fn,ms),clear:h=>clearTimeout(h)},isOnline:()=>navigator.onLine,warn:(...a)=>console.warn(...a)});
 const D=store.data;
-const S={user:null,authReady:false,sync:'Loading…',view:{tab:'train',week:1,day:0}};
+// rest: the running rest timer (model/rest), on this device only.
+const S={user:null,authReady:false,sync:'Loading…',view:{tab:'train',week:1,day:0},rest:null};
 // Set by applyBlock once a block is chosen, which also moves the view to today.
 let TODAY=null;
 try{const v=JSON.parse(localStorage.getItem('trackr-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
@@ -75,6 +78,7 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName||'',photo:u.photoURL||null}:null;uid=u?u.uid:null;
+    if(S.rest){S.rest=null;restDevice.release()}
     if(u)store.start(firestoreRemote(fs,u.uid));else{store.stop();setSync('Signed out')}
     S.authReady=true;render();
   });
@@ -120,14 +124,28 @@ const weekLogActions={
   setCheckin:(w,id,value)=>{patchWeek(w,{[id]:value});if(typeof value!=='string')render()},
   commit:()=>requestRender(),
 };
+// ---------- Rest timer ----------
+// A rest starts when a set goes from not done to done (ticked, or filled in) and the plan gives it a rest time.
+const restDevice=browserRestDevice((...a)=>console.warn(...a));
+function restAfter(ex,si,wasDone,nowDone){
+  const r=restAfterTick(wasDone,nowDone,ex.sets[si].rest,`${ex.name} · set ${si+1}`,browserClock.now());
+  if(r){S.rest=r;restDevice.begin()}}
+const restActions={
+  onAdd:s=>{S.rest=addRestTime(S.rest,s,browserClock.now());restDevice.begin();render()},
+  onClose:()=>{S.rest=null;restDevice.release();render()},
+  onEnd:()=>restDevice.ring(),
+};
 // Every Train-day action acts on the day on screen.
 const trainActions={
   toggleWarm:i=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{warm:{[i]:!(s.warm||{})[i]}});render()},
   tickSet:(ex,si)=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);const cur=((s.sets||{})[ex.id]||{})[si]||{};
-    patchSess(w,d,{sets:{[ex.id]:{[si]:tickFragment(ex,ex.sets[si],cur)}}});render()},
-  typeSet:(ex,si,key,v)=>{const {week:w,day:d}=S.view;const frag={[key]:v};
-    const auto=autoDone(getSess(w,d,true),ex,si,key,v);if(auto!==null)frag.done=auto;
-    patchSess(w,d,{sets:{[ex.id]:{[si]:frag}}});render()},
+    // Read before the patch: it merges into the stored set, which cur may be.
+    const wasDone=!!cur.done,frag=tickFragment(ex,ex.sets[si],cur);
+    patchSess(w,d,{sets:{[ex.id]:{[si]:frag}}});restAfter(ex,si,wasDone,frag.done);render()},
+  typeSet:(ex,si,key,v)=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);const frag={[key]:v};
+    const wasDone=!!(((s.sets||{})[ex.id]||{})[si]||{}).done;
+    const auto=autoDone(s,ex,si,key,v);if(auto!==null)frag.done=auto;
+    patchSess(w,d,{sets:{[ex.id]:{[si]:frag}}});restAfter(ex,si,wasDone,auto===null?undefined:auto);render()},
   setExtra:(exId,fid,v)=>{const {week:w,day:d}=S.view;patchSess(w,d,{extra:{[exId]:{[fid]:v}}});render()},
   setNotes:v=>{const {week:w,day:d}=S.view;patchSess(w,d,{notes:v})},
   toggleDone:()=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render()},
@@ -164,7 +182,8 @@ function render(){
   applyBlock(pickBlock(list));
   const header={...base,title:B.name,sub:`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`,
     picker:list.length<2?null:{blocks:list,selected:B.id,onPick:pickActions},
-    nav:{block:B,logs:logs(),tab:v.tab,week:v.week,day:v.day,today:TODAY,...navActions}};
+    nav:{block:B,logs:logs(),tab:v.tab,week:v.week,day:v.day,today:TODAY,...navActions},
+    footer:S.rest?restTimerView({rest:S.rest,clock:browserClock,...restActions}):null};
   page.show(shellView(header,content(v)));
 }
 function content(v){

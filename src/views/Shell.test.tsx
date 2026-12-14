@@ -120,3 +120,12 @@ test('the app name is shown as written; a block name is not marked', () => {
   shell(nav());
   expect(screen.getByRole('heading', {level: 1}).className).toBe('');
 });
+
+test('a footer, such as the rest timer, is drawn after the page and leaves room under it', () => {
+  render(<Shell title="trackr" sub="" sync="" picker={null} nav={null} footer={<div id="foot">timer</div>}><p /></Shell>);
+  expect(document.getElementById('foot')).toBeTruthy();
+  expect(document.getElementById('app')!.className).toBe('wrap has-footer');
+  cleanup();
+  shell(nav());
+  expect(document.getElementById('app')!.className).toBe('wrap');
+});

@@ -13,6 +13,8 @@ import {Gate} from './Gate';
 import type {GateProps} from './Gate';
 import {Profile} from './Profile';
 import type {ProfileProps} from './Profile';
+import {RestTimer} from './RestTimer';
+import type {RestTimerProps} from './RestTimer';
 import {Rules} from './Rules';
 import {Shell} from './Shell';
 import type {ShellProps} from './Shell';
@@ -41,3 +43,4 @@ export const compareView = (props: CompareTabProps) => <CompareTab {...props} />
 export const weekLogView = (props: WeekLogProps) => <WeekLog {...props} />;
 export const trainDayView = (props: TrainDayProps) => <TrainDay {...props} />;
 export const profileView = (props: ProfileProps) => <Profile {...props} />;
+export const restTimerView = (props: RestTimerProps) => <RestTimer {...props} />;

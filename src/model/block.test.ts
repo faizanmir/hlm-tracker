@@ -20,6 +20,16 @@ describe('planBlock', () => {
     expect(planBlock('hlm', testPlan()).prefix).toBe('hlm~');
   });
 
+  test("a set's rest is its own, else its exercise's, else none", () => {
+    const p = testPlan();
+    const items = (p.days['w1-mon'] as {items: {rest?: number; sets: {rest?: number}[]}[]}).items;
+    items[0].rest = 180;
+    items[0].sets[1].rest = 240;
+    items[0].sets[2].rest = 0;
+    const sets = train(planBlock('r', p), 1, 0).items.map(it => it.sets.map(st => st.rest));
+    expect(sets).toEqual([[180, 240, 0], [null], [null]]);
+  });
+
   test('knows which kinds of work the plan logs', () => {
     expect(b.has).toEqual({volume: true, distance: true, time: true});
     const strengthOnly = testPlan();

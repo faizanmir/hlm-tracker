@@ -24,6 +24,8 @@ export interface ShellProps {
   nav: NavProps | null;
   /** The signed-in account: a button that opens the profile. Absent on the sign-in screen. */
   account?: {account: Account; open: boolean; onOpen(): void} | null;
+  /** Fixed to the bottom of the screen on every tab, e.g. the rest timer. */
+  footer?: ReactNode;
   children: ReactNode;
 }
 export interface NavProps {
@@ -38,7 +40,7 @@ export interface NavProps {
   onDay(d: number): void;
 }
 
-export function Shell({title, brand, sub, sync, picker, nav, account, children}: ShellProps) {
+export function Shell({title, brand, sub, sync, picker, nav, account, footer, children}: ShellProps) {
   return <>
     <header><div className="wrap">
       <div className="top"><h1 className={brand ? 'brand' : undefined}>{title}<small id="sub">{sub}</small></h1>
@@ -53,7 +55,8 @@ export function Shell({title, brand, sub, sync, picker, nav, account, children}:
       </div>
       {nav ? <Strips {...nav} /> : <><div className="strip" id="weeks" hidden></div><div className="days" id="days" hidden></div></>}
     </div></header>
-    <main className="wrap" id="app">{children}</main>
+    <main className={'wrap' + (footer ? ' has-footer' : '')} id="app">{children}</main>
+    {footer}
   </>;
 }
 

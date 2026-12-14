@@ -15,6 +15,8 @@ export interface BlockSet {
   time: number | string | undefined;
   distance: number | string | undefined;
   rpe: number | string | undefined;
+  /** Seconds to rest after this set: the set's own rest, else the exercise's; null when the plan gives none. */
+  rest: number | null;
   opt: boolean;
 }
 export interface BlockItem {
@@ -88,7 +90,7 @@ export function planBlock(id: string, plan: Plan): Block {
         return {id: it.id, name: it.name, rpe: it.rpe || '', note: it.note || '', track: it.track || null, singles: !!it.singles,
           extra: it.extra || [], fields, need: fields.filter(f => f !== 'rpe').map(f => LOG_KEY[f]),
           sets: it.sets.map(st => ({load: isObj(st.load) ? undefined : st.load as number | string | undefined, reps: st.reps, time: st.time,
-            distance: st.distance, rpe: st.rpe, opt: !!st.opt}))};
+            distance: st.distance, rpe: st.rpe, rest: st.rest ?? it.rest ?? null, opt: !!st.opt}))};
       })};
     },
   };
