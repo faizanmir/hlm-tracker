@@ -2,7 +2,7 @@
 
 The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is being migrated, one deployable step at a
 time, to React + Vite + TypeScript: step 1 (Vite and TypeScript shell, Firebase Hosting) is done; the app code itself is
-still the original vanilla module in `src/main.js`. The old GitHub Pages address redirects to the new one.
+still the original vanilla module in `src/main.js`, with its pure logic in `src/model/` (step 2). The old GitHub Pages address redirects to the new one.
 
 ## What this is
 
@@ -23,7 +23,9 @@ Decisions already made by the user — do not reopen them:
 | File | Purpose |
 |---|---|
 | `index.html` | Page markup and CSS. Vite's entry: it loads `src/main.js`. |
-| `src/main.js` | The app (one module): state, Firestore sync, rendering, events. Imports Firebase from npm (`firebase@10.12.2`), `../program.js` and `../config.js`. |
+| `src/main.js` | The app's state, Firestore sync, rendering and events (vanilla, until the React steps replace it). Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
+| `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
+| `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
 | `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
 | `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |

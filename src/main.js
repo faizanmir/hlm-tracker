@@ -3,13 +3,18 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,do
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
-  DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "../program.js";
+  DEFAULT_FIELDS,LOG_KEY,upgradeV1,estimateMax} from "../program.js";
+import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
+import {fmt,parseTime,fmtTime,scaleRange} from "./model/format";
+import {planBlock,pickBlock as pickBlockIn,nextFreeMonday as nextFreeMondayIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
+import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
+import * as stats from "./model/stats";
 (function(){
 // ---------- Dates and formatting ----------
-const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const DAYID=['mon','tue','wed','thu','fri','sat','sun'];
-const fmt=n=>typeof n==='number'?String(+n.toFixed(2)):n;
-function dateOf(w,d){const x=new Date(B.start);x.setDate(x.getDate()+(w-1)*7+d);return x}
+const DAYN=DAY_NAMES,DAYID=DAY_IDS;
+// The clock: the only place the app reads the current date.
+const today=()=>startOfDay(new Date());
+const dateOf=(w,d)=>dateIn(B.start,w,d);
 function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+dstr(dateOf(w,6))}
 
 // ---------- Blocks ----------
@@ -20,52 +25,22 @@ function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+d
 // the app reads those until migrateHLMLogs has copied them to hlm~ IDs and checked the copy.
 const HLM_ID=HLM_SPAN.id;
 let B=null;
-function todayIn(b){const t=new Date();t.setHours(0,0,0,0);const diff=Math.floor((t-b.start)/864e5);return {w:Math.floor(diff/7)+1,d:((diff%7)+7)%7}}
+const todayIn=b=>weekDayOf(b.start,today());
 const dayOf=(w,d)=>B.day(w,d);
 // Input id suffix per logged field. load, reps and RPE keep the suffixes the app has always used.
 const FIELD_SUFFIX={load:'w',reps:'r',rpe:'p',time:'t',distance:'d'};
-// Chart series: the track names in the order they first appear in the plan.
-function trackSeries(plan){const out=[];
-  for(let w=1;w<=plan.weeks;w++)for(const dd of DAYID){const x=plan.days['w'+w+'-'+dd];
-    if(x&&x.type==='train')for(const it of x.items)if(it.track&&!out.includes(it.track))out.push(it.track)}
-  return out}
-function planBlock(id,plan,source){
-  const meta=w=>{const m=(plan.weekMeta||{})[w]||{};const k={label:m.label||'Week '+w,ph:PHASES.includes(m.ph)?m.ph:'vol',deload:!!m.deload,test:!!m.test,rule:m.rule||'',scheme:m.scheme||''};
-    if(Number.isInteger(m.n))k.n=m.n;return k};
-  const items=Object.values(plan.days).flatMap(d=>d.type==='train'?d.items:[]);
-  const has=f=>items.some(it=>(it.fields||DEFAULT_FIELDS).includes(f));
-  return {id,name:plan.name,prefix:id===HLM_ID&&!S.migration.hlmLogs?'':id+'~',start:parseDate(plan.start),weeks:plan.weeks,plan,source,
-    units:plan.units,distanceUnit:plan.distanceUnit||'km',series:trackSeries(plan),checkin:plan.checkin||[],
-    has:{volume:has('load')&&has('reps'),distance:has('distance'),time:has('time')},
-    wk:meta,rule:w=>meta(w).rule,scheme:w=>meta(w).scheme,warmup:day=>day.warmup||plan.warmup||[],
-    day:(w,d)=>{const x=plan.days['w'+w+'-'+DAYID[d]];
-      if(!x||x.type==='rest')return {type:'rest',title:(x&&x.title)||'Rest',text:(x&&x.text)||'Rest day.'};
-      if(x.type==='recovery')return {type:'recovery',title:x.title||'Active recovery',text:x.text||''};
-      return {type:'train',title:x.title||'Training',warmup:x.warmup,items:x.items.map(it=>{const fields=it.fields||DEFAULT_FIELDS;
-        return {id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',track:it.track||null,singles:!!it.singles,estimate:it.estimate||null,
-          extra:it.extra||[],fields,need:fields.filter(f=>f!=='rpe').map(f=>LOG_KEY[f]),
-          sets:it.sets.map(st=>({load:resolveLoad(st.load,plan),spec:st.load,reps:st.reps,time:st.time,distance:st.distance,rpe:st.rpe,opt:!!st.opt}))}})}}}}
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else list.push(p.version===2?planBlock(id,p,'plan'):planBlock(id,upgradeV1(p,orm()),'v1'))}
+    else{const legacyIds=id===HLM_ID&&!S.migration.hlmLogs;
+      list.push(p.version===2?planBlock(id,p,'plan',legacyIds):planBlock(id,upgradeV1(p,orm()),'v1',legacyIds))}}
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
 // Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
 // copy against the server, then records settings/migration {hlmLogs:true}, which switches the app to the copies.
 // The originals are never changed or deleted: they stay as a backup. Bar speed and trap notes move into extra.
 // The copy only adds fields the copy lacks, so it is safe to repeat. It runs on every load, which also picks up
 // sets logged since by a device still running the old app. A value that device changed is not copied over a newer one.
-const LEGACY_LOG=/^w\d+(-(mon|tue|wed|thu|fri|sat|sun))?$/;
-function legacyToStandard(col,d){if(col!=='sessions')return d;const x=Object.assign({},d),extra={};
-  for(const f of ['speed','trap'])if(isObj(x[f])){for(const [ex,v] of Object.entries(x[f]))(extra[ex]=extra[ex]||{})[f]=v;delete x[f]}
-  if(Object.keys(extra).length)x.extra=merge(extra,x.extra||{});
-  return x}
-// The fields of src that dst does not have, as a fragment for a merge write.
-function missingIn(src,dst){const out={};
-  for(const k in src){const v=src[k],t=isObj(dst)?dst[k]:undefined;
-    if(isObj(v)){const m=missingIn(v,t);if(Object.keys(m).length)out[k]=m}else if(t===undefined)out[k]=v}
-  return out}
 async function hlmLogGaps(){
   const cols=['sessions','weeks'],gaps=[];
   const snaps=await Promise.all(cols.map(c=>getDocsFromServer(collection(fs,'users',uid,c))));
@@ -89,24 +64,12 @@ async function migrateHLMLogs(){
   finally{migrating=false}}
 // 1RM inputs for version 1 programs. One not set yet is null, so its percentage loads show as percentages.
 const ormFrom=d=>{const v=x=>+x>0?+x:null;return {s:v(d.s),b:v(d.b),d:v(d.d)}};
-// The chosen block, else the one running today, else the last one already started, else the first.
-function pickBlock(list){
-  const chosen=list.find(b=>b.id===S.view.block);if(chosen)return chosen;
-  const t=new Date();t.setHours(0,0,0,0);
-  return list.find(b=>{const x=todayIn(b);return x.w>=1&&x.w<=b.weeks})||[...list].reverse().find(b=>b.start<=t)||list[0]}
+const pickBlock=list=>pickBlockIn(list,S.view.block,today());
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
   if(TODAY.w>=1&&TODAY.w<=b.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else{S.view.week=TODAY.w>b.weeks?b.weeks:1;S.view.day=0}}
-function nextFreeMonday(list){let t=new Date();t.setHours(0,0,0,0);
-  for(const b of list){const e=new Date(b.start);e.setDate(e.getDate()+b.weeks*7);if(e>t)t=e}
-  while(t.getDay()!==1)t.setDate(t.getDate()+1);return t}
-const phaseLabel=k=>(k.n!=null?'Phase '+k.n+' ':'')+k.label;
-// Day index and heaviest numeric target of a tracked series in week w. load is null on a singles day.
-function seriesTarget(w,name){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.type!=='train')continue;
-  const ex=day.items.filter(e=>e.track===name);if(!ex.length)continue;
-  if(ex.some(e=>e.singles))return {d,load:null};
-  const v=ex.flatMap(e=>e.sets.map(x=>x.load)).filter(x=>typeof x==='number');return {d,load:v.length?Math.max(...v):null}}
-  return null}
+const nextFreeMonday=list=>nextFreeMondayIn(list,today());
+const seriesTarget=(w,name)=>seriesTargetIn(B,w,name);
 
 // ---------- State ----------
 const S={sessions:{},weeks:{},programs:{},settings:ormFrom({}),migration:{},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
@@ -122,12 +85,11 @@ let inflight=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function setSync(t){$('sync').textContent=t}
-function sessKey(w,d){return B.prefix+'w'+w+'-'+DAYID[d]}
-function weekKey(w){return B.prefix+'w'+w}
+const sessKey=(w,d)=>sessionId(B,w,d);
+const weekKey=w=>weekId(B,w);
 function getSess(w,d,create){const k=sessKey(w,d);if(!S.sessions[k]&&create)S.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return S.sessions[k]}
 function getWeek(w,create){const k=weekKey(w);if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
 function orm(){return S.settings}
-function merge(t,s){for(const k in s){if(isObj(s[k])){if(!isObj(t[k]))t[k]={};merge(t[k],s[k])}else t[k]=s[k]}return t}
 
 // Apply a fragment locally and queue a merge-write of ONLY that fragment.
 function patch(col,id,frag){
@@ -199,36 +161,20 @@ async function importJSON(file){
 }
 
 // ---------- Derived ----------
-function dayProgress(w,d){const day=dayOf(w,d);const s=getSess(w,d);
-  if(day.type!=='train'){return {total:1,done:s&&s.done?1:0}}
-  let total=0,done=0;for(const ex of day.items){ex.sets.forEach((st,i)=>{if(st.opt)return;total++;if(s&&s.sets[ex.id]&&s.sets[ex.id][i]&&s.sets[ex.id][i].done)done++})}
-  if(s&&s.done)done=total;return {total,done}}
-function weekProgress(w){let t=0,d=0;for(let i=0;i<7;i++){const day=dayOf(w,i);if(day.type!=='train')continue;const p=dayProgress(w,i);t+=p.total;d+=p.done}return {t,d}}
-// Heaviest ticked set in week w among the exercises that match, with the session it was logged in.
-function bestFor(w,match){let best=null;
-  for(let d=0;d<7;d++){const day=dayOf(w,d),s=getSess(w,d);if(day.type!=='train'||!s)continue;
-    for(const ex of day.items.filter(match)){
-      for(const x of Object.values((s.sets||{})[ex.id]||{})){if(!x||!x.done)continue;const wt=parseFloat(x.w),r=parseFloat(x.r),rp=parseFloat(x.rpe);if(isNaN(wt))continue;
-        if(!best||wt>best.w)best={w:wt,r:isNaN(r)?'':r,rpe:isNaN(rp)?'':rp,ex,s}}}}
-  return best}
-const bestSet=(w,name)=>bestFor(w,e=>e.track===name);
-// Extra fields (bar speed, notes…) of one exercise in a session. Bar speed and trap notes logged before plans had
-// extra fields sit at speed:{exerciseId} and trap:{exerciseId}; they are read from there until something new is saved.
-function extraVal(s,exId,fid){if(!s)return '';const v=((s.extra||{})[exId]||{})[fid];if(v!=null)return v;
-  return (fid==='speed'||fid==='trap')&&isObj(s[fid])?s[fid][exId]||'':''}
-// "1:05:00" / "25:30" → seconds; a plain number is minutes. null when it can't be read.
-function parseTime(v){const t=String(v??'').trim();if(!t)return null;
-  if(/^\d+(\.\d+)?$/.test(t))return Math.round(parseFloat(t)*60);
-  const m=/^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(t);return m?(+(m[1]||0))*3600+(+m[2])*60+(+m[3]):null}
-const fmtTime=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+// The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
+const logs=()=>logsOf(B,S.sessions,S.weeks);
+const dayProgress=(w,d)=>stats.dayProgress(B,logs(),w,d);
+const weekProgress=w=>stats.weekProgress(B,logs(),w);
+const bestFor=(w,match)=>stats.bestFor(B,logs(),w,match);
+const bestSet=(w,name)=>stats.bestSet(B,logs(),w,name);
+const prevEntry=(w,d,ex,si)=>stats.prevEntry(logs(),w,d,ex,si);
+const weekStats=w=>stats.weekStats(B,logs(),w);
 // A prescribed value as text: loads in the plan's units, time as m:ss, distance in the plan's distance unit.
 function targetText(st,f,strong){const v=f==='load'?st.load:st[f];
   if(f==='load'&&v===null){const r=(B.plan.refs||{})[st.spec.of];return `${fmt(+(st.spec.pct*100).toFixed(2))}% ${esc(r?r.name:st.spec.of)}`}
   if(v==null||v==='')return '';
   if(typeof v!=='number')return esc(v);
   const n=f==='time'?fmtTime(v):fmt(v);return strong?`<strong>${n}</strong>`:n}
-// Same exercise and set on the same weekday of the previous week, or null.
-function prevEntry(w,d,ex,si){if(w<2)return null;const s=getSess(w-1,d);const x=s&&((s.sets||{})[ex.id]||{})[si];return x&&ex.fields.some(f=>f!=='rpe'&&x[LOG_KEY[f]])?x:null}
 function prevText(w,ex,prev,cur){
   const lab=`Last week (W${w-1}): `,rpe=prev.rpe?' @ '+esc(prev.rpe):'';
   if(!ex.fields.includes('load')&&!ex.fields.includes('reps'))
@@ -240,20 +186,7 @@ function prevText(w,ex,prev,cur){
   else if(!isNaN(pw)&&cw===pw&&cr===pr)t+=' · matched';
   return t}
 function prevLine(w,d,ex,si,cur,idp){const p=prevEntry(w,d,ex,si);return p?`<span class="prev" id="pv-${idp}">${prevText(w,ex,p,cur)}</span>`:''}
-// Everything the progress views need about one week, derived from logged data only.
-function weekStats(w){
-  const {t,d}=weekProgress(w);let vol=0,dist=0,secs=0;
-  for(let i=0;i<7;i++){const day=dayOf(w,i);const s=getSess(w,i);if(day.type!=='train'||!s)continue;
-    for(const ex of day.items){const arr=(s.sets||{})[ex.id]||{};
-      for(const x of Object.values(arr)){if(!x||!x.done)continue;const kg=parseFloat(x.w),km=parseFloat(x.dist),sec=parseTime(x.time);
-        if(!isNaN(kg)&&/^\d+(\.\d+)?$/.test(String(x.r||'').trim()))vol+=kg*parseFloat(x.r);
-        if(!isNaN(km))dist+=km;if(sec)secs+=sec}}}
-  const top={};for(const n of B.series){const b=bestSet(w,n);top[n]=b?b.w:null}
-  const wl=getWeek(w)||{};const ck={};
-  for(const c of B.checkin){if(c.type==='number'){const v=parseFloat(wl[c.id]);ck[c.id]=isNaN(v)?null:v}else if(c.type==='scale')ck[c.id]=wl[c.id]||null}
-  return {total:t,done:d,pct:t?Math.round(d/t*100):0,vol:Math.round(vol),dist:+dist.toFixed(2),mins:Math.round(secs/60),top,ck}}
 const fmtVol=v=>B.units==='kg'&&v>=1000?(v/1000).toFixed(1)+' t':v+' '+B.units;
-const scaleRange=c=>[c.min??1,c.max??5];
 // Encouraging summary built only from what was actually logged: no praise for work that isn't there.
 function weekPraise(w){
   const st=weekStats(w),k=B.wk(w);
@@ -527,16 +460,6 @@ function renderRules(){const secs=B.plan.sections||[];
 
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
-// A set ticks itself once every logged field except RPE holds a value (kg and reps for strength work,
-// time and distance for cardio), and unticks when the lifter clears one of them.
-// Clearing is the only untick trigger: a set ticked by hand without kg (bodyweight work) must stay ticked while reps are typed.
-// Returns the new done state, or null for no change.
-function autoDone(s,ex,si,key,value){
-  if(!ex.need.includes(key))return null;
-  const cur=((s.sets||{})[ex.id]||{})[si]||{};const next=Object.assign({},cur,{[key]:value});
-  if(value===''&&cur.done)return false;
-  if(ex.need.every(k=>next[k])&&!cur.done)return true;
-  return null}
 // Reflect a tick change without a full render, so the focused input keeps focus.
 function showSetDone(w,d,row,done){
   row.classList.toggle('done',done);const chk=row.querySelector('.chk');if(chk)chk.setAttribute('aria-pressed',String(done));
