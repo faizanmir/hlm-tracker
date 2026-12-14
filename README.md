@@ -1,7 +1,7 @@
 # trackr
 
 Day-by-day tracker for training blocks. Each block is a plan with final numbers, written and changed through an MCP server.
-Built with Vite, hosted on Firebase Hosting (https://hlm-tracker-jmelu.web.app); data in Firebase Firestore behind Google sign-in.
+Built with Vite, hosted on Firebase Hosting (https://trackr-lift.web.app); data in Firebase Firestore behind Google sign-in.
 
 ## Data model
 

@@ -1,8 +1,10 @@
 # CLAUDE.md — trackr: hosting handoff
 
-The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is built with React + Vite + TypeScript:
+The app is live at **https://trackr-lift.web.app** (Firebase Hosting). It is built with React + Vite + TypeScript:
 pure logic in `src/model/`, synced state in `src/store.ts`, every screen a React view in `src/views/`, and `src/main.js` as
-the controller that wires Firebase, the store and the views together. The old GitHub Pages address redirects to the new one.
+the controller that wires Firebase, the store and the views together. The old addresses redirect to it: the first
+Firebase site `hlm-tracker-jmelu.web.app` (a 301 per path, second entry of `hosting` in `firebase.json`) and GitHub Pages.
+The Firebase project ID stays `hlm-tracker-jmelu`: project IDs can't be renamed.
 
 ## What this is
 
@@ -33,7 +35,7 @@ Decisions already made by the user — do not reopen them:
 | `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |
 | `config.js` | `export const firebaseConfig = {...}`. **Currently placeholders (`REPLACE_ME`)**. While it holds placeholders the app shows a "Finish setup" screen. |
 | `firestore.rules` | Security rules: only `users/{uid}/**` is readable/writable, and only by that uid. Everything else is denied. |
-| `firebase.json` | Firestore rules, functions, and hosting (`dist/`, built before each deploy; `index.html` no-cache, `assets/` cached for a year). |
+| `firebase.json` | Firestore rules, functions, and hosting: site `trackr-lift` serves `dist/` (built before each deploy; `index.html` no-cache, `assets/` cached for a year); site `hlm-tracker-jmelu` only redirects to it. |
 | `docs/index.html` | The page GitHub Pages serves at the old address: it redirects to the Firebase Hosting URL. |
 | `functions/` | MCP server (Cloud Function `mcp`, asia-south1, Node 22). Connector URL `https://mcp-993488959745.asia-south1.run.app/mcp`. OAuth 2.1 with DCR + PKCE; sign-in is Firebase Google sign-in, owner only (`OWNER_UID` in gitignored `functions/.env`). Tests: `cd functions && npm test`. Deploy: `firebase deploy --only functions`. |
 | `README.md` | Human-readable setup notes (the same steps as below, in short). |

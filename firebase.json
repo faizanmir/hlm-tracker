@@ -14,42 +14,64 @@
       "cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\""
     ]
   },
-  "hosting": {
-    "public": "dist",
-    "predeploy": [
-      "npm --prefix \"$PROJECT_DIR\" run build"
-    ],
-    "ignore": [
-      "**/.*"
-    ],
-    "headers": [
-      {
-        "source": "/",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/index.html",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/assets/**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "public, max-age=31536000, immutable"
-          }
-        ]
-      }
-    ]
-  }
+  "hosting": [
+    {
+      "site": "trackr-lift",
+      "public": "dist",
+      "predeploy": [
+        "npm --prefix \"$PROJECT_DIR\" run build"
+      ],
+      "ignore": [
+        "**/.*"
+      ],
+      "headers": [
+        {
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/index.html",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/assets/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "hlm-tracker-jmelu",
+      "public": "dist",
+      "ignore": [
+        "**/.*"
+      ],
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "https://trackr-lift.web.app/",
+          "type": 301
+        },
+        {
+          "source": "/:path*",
+          "destination": "https://trackr-lift.web.app/:path",
+          "type": 301
+        }
+      ]
+    }
+  ]
 }
