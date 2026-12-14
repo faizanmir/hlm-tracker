@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "sync": "cp ../program.js ../config.js .",
+    "sync": "cp ../program.js ../config.js . && rm -rf templates && cp -R ../templates templates",
     "pretest": "npm run sync",
     "test": "node --test test/"
   },

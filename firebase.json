@@ -11,7 +11,8 @@
       ".gitignore"
     ],
     "predeploy": [
-      "cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\""
+      "cp \"$PROJECT_DIR/program.js\" \"$PROJECT_DIR/config.js\" \"$RESOURCE_DIR/\"",
+      "rm -rf \"$RESOURCE_DIR/templates\" && cp -R \"$PROJECT_DIR/templates\" \"$RESOURCE_DIR/templates\""
     ]
   },
   "hosting": [

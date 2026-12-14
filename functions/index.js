@@ -11,6 +11,7 @@ import {createOAuth} from './oauth.js';
 import {createHandler} from './app.js';
 import {createMcpServer} from './tools.js';
 import {oauthStore, trackerData} from './firestore.js';
+import {loadTemplates} from './templates.js';
 
 // Firebase uid of the tracker owner, the only account allowed to connect. Set in functions/.env (not committed).
 const OWNER_UID = defineString('OWNER_UID');
@@ -21,6 +22,8 @@ let handler = null;
 function buildHandler() {
   const db = getFirestore();
   const data = trackerData(db);
+  const {templates, problems} = loadTemplates(new URL('./templates/', import.meta.url));
+  if (problems.length) logger.warn('templates left out', {problems});
   const oauth = createOAuth({
     store: oauthStore(db),
     now: () => Date.now(),
@@ -31,7 +34,7 @@ function buildHandler() {
   });
   return createHandler({
     oauth,
-    makeMcpServer: uid => createMcpServer({uid, data, now: () => Date.now()}),
+    makeMcpServer: uid => createMcpServer({uid, data, now: () => Date.now(), templates}),
     baseUrl: req => 'https://' + (req.get('x-forwarded-host') || req.get('host')),
     log: (severity, message, fields) => logger[severity](message, fields),
   });

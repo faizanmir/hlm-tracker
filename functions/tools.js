@@ -50,7 +50,8 @@ No longer accepted: version 1 programs, refs, rounding, rpeTable, estimate, and 
 Example plan:
 ${JSON.stringify(PLAN_TEMPLATE, null, 2)}`;
 
-export function createMcpServer({uid, data, now}) {
+// templates: the plan templates from loadTemplates (templates.js).
+export function createMcpServer({uid, data, now, templates = []}) {
   const server = new McpServer({name: 'trackr', version: '1.0.0'});
 
   server.registerTool('list_blocks', {
@@ -105,6 +106,27 @@ export function createMcpServer({uid, data, now}) {
       week: z.string().regex(/^\d{1,2}$/).optional().describe('Week to review, e.g. 4; default: the last week with logged sessions'),
     },
   }, ({block_id, week}) => ({messages: [{role: 'user', content: {type: 'text', text: reviewWeekText(new Date(now()), block_id, week)}}]}));
+
+  server.registerTool('list_templates', {
+    title: 'List plan templates',
+    description: 'Lists the ready-made plans a new block can start from: id, title, summary, weeks and the maxes it needs. '
+      + 'Use get_template to read one and turn it into a plan.',
+    annotations: {readOnlyHint: true},
+  }, async () => text(templates.map(({id, title, summary, weeks, needs}) => ({id, title, summary, weeks, needs}))));
+
+  server.registerTool('get_template', {
+    title: 'Get a plan template',
+    description: 'Returns one template with the lifter\'s maxes from the profile and the steps to turn it into a plan for save_program.',
+    inputSchema: {id: z.string().describe('Template id from list_templates')},
+    annotations: {readOnlyHint: true},
+  }, async ({id}) => {
+    const t = templates.find(x => x.id === id);
+    if (!t) return failure(`No template with id "${id}". Call list_templates to see the ids.`);
+    const maxes = (await data.profile(uid)).maxes || {};
+    const missing = t.needs.filter(l => typeof maxes[l] !== 'number');
+    return text({template: t, maxes: Object.fromEntries(t.needs.map(l => [l, typeof maxes[l] === 'number' ? maxes[l] : null])), missing,
+      steps: templateSteps(t, missing)});
+  });
 
   server.registerTool('program_format', {
     title: 'Program format',
@@ -215,5 +237,17 @@ export function reviewWeekText(today, blockId, week) {
       + 'Keep exercise ids unchanged and leave past weeks as they are. Give final numbers: no percentages, no estimated maxes.',
     '5. Wait for my answer. Only when I agree, call save_program with the whole updated plan and a one-line reason.',
   ].join('\n');
+}
+
+// How Claude turns a template into a plan: the arithmetic is Claude's, done once before saving; the app shows final loads.
+export function templateSteps(t, missing) {
+  return [
+    missing.length ? `First ask the lifter for their ${missing.join(', ')} max (kg), and save it with save_profile once they agree.` : null,
+    `Replace every load {pct, of} with pct × the lifter's ${t.needs.join('/')} max, rounded to the nearest ${t.rounding} kg. Leave text loads as they are.`,
+    'Set plan.start to a Monday: the next one unless the lifter says otherwise. It must not overlap another block (list_blocks).',
+    `Pick an id such as ${t.id}-<start date>, and a name if the lifter wants one.`,
+    'Show the lifter the week 1 main-lift loads and ask before saving.',
+    'Then call save_program with the id and the filled plan (no reason: it is a new block).',
+  ].filter(Boolean).map((x, i) => `${i + 1}. ${x}`).join('\n');
 }
 

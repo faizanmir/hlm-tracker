@@ -9,6 +9,7 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 import {createOAuth} from '../oauth.js';
 import {createHandler, errorSummary} from '../app.js';
 import {createMcpServer} from '../tools.js';
+import {loadTemplates} from '../templates.js';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 const VERIFIER = 'a-long-random-pkce-verifier-0123456789-abcdefghijklmnop';
@@ -55,6 +56,8 @@ const fakeData = {
 };
 // The lifter profile, merged like Firestore's set with merge.
 let profileStore = {goals: 'Total 500'};
+// The real templates, as copied into functions/templates by npm run sync.
+const {templates, problems: templateProblems} = loadTemplates(new URL('../templates/', import.meta.url));
 
 // Extra session documents a test adds; empty otherwise.
 let copiedSessions = {};
@@ -70,7 +73,7 @@ before(async () => {
     ownerUid: 'owner', firebaseConfig: {apiKey: 'k'},
   });
   const handler = createHandler({oauth, baseUrl: () => base, log: (severity, message, fields) => logged.push({severity, message, ...fields}),
-    makeMcpServer: uid => { if (failMcp) throw new Error('boom'); return createMcpServer({uid, data: fakeData, now: () => clock}); }});
+    makeMcpServer: uid => { if (failMcp) throw new Error('boom'); return createMcpServer({uid, data: fakeData, now: () => clock, templates}); }});
   server = http.createServer(async (req, res) => {
     // Express-like request/response surface, as Cloud Functions provides.
     const url = new URL(req.url, 'http://x');
@@ -194,7 +197,7 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   const tools = (await client.listTools()).tools;
   assert.match(tools.find(t => t.name === 'get_logs').description, /ready: \{readinessFieldId: value\}/);
   const names = tools.map(t => t.name).sort();
-  assert.deepEqual([...names].sort(), ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_profile', 'save_program', 'get_profile'].sort());
+  assert.deepEqual([...names].sort(), ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_profile', 'save_program', 'get_profile', 'list_templates', 'get_template'].sort());
 
   const blocks = JSON.parse((await call(client, 'list_blocks')).body);
   assert.deepEqual(blocks.blocks.map(b => b.id), ['next-block-20261221'], 'only stored programs: there is no built-in block');
@@ -223,7 +226,7 @@ test('access tokens expire; refresh rotates and old refresh tokens fail', async 
   assert.equal(refreshed.status, 200);
   const second = await refreshed.json();
   const client = await mcpClient(second.access_token);
-  assert.equal((await client.listTools()).tools.length, 10);
+  assert.equal((await client.listTools()).tools.length, 12);
   await client.close();
   const reused = await postForm('/token', {grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id: id});
   assert.equal(reused.status, 400);
@@ -484,5 +487,49 @@ test('save_profile refuses unknown fields and bad values, naming them, and saves
     'maxes.squat must be a number of kg above 0', 'shoe is not a profile field', 'birthDate must be a date like 1995-06-30'])
     assert.ok(r.body.includes(reason), reason + ' in ' + r.body);
   assert.deepEqual(profileStore, {goals: 'Total 500'});
+  await client.close();
+});
+
+test('the copied templates all load', () => {
+  assert.deepEqual(templateProblems, []);
+  assert.deepEqual(templates.map(t => t.id), ['beginner-3day', 'peak-test-4wk', 'strength-8wk']);
+});
+
+test('list_templates gives each template without its plan', async () => {
+  const client = await connected();
+  const list = JSON.parse((await call(client, 'list_templates')).body);
+  assert.deepEqual(list.map(t => t.id), ['beginner-3day', 'peak-test-4wk', 'strength-8wk']);
+  assert.deepEqual(Object.keys(list[0]).sort(), ['id', 'needs', 'summary', 'title', 'weeks']);
+  await client.close();
+});
+
+test('get_template gives the template, the maxes it needs from the profile, and the steps; a missing max is asked for first', async () => {
+  const client = await connected();
+  const saved = profileStore;
+  try {
+    profileStore = {maxes: {squat: 180, bench: 120, deadlift: null}};
+    const r = JSON.parse((await call(client, 'get_template', {id: 'strength-8wk'})).body);
+    assert.equal(r.template.id, 'strength-8wk');
+    assert.deepEqual(r.maxes, {squat: 180, bench: 120, deadlift: null});
+    assert.deepEqual(r.missing, ['deadlift']);
+    assert.match(r.steps, /^1\. First ask the lifter for their deadlift max/);
+    assert.match(r.steps, /pct × the lifter's squat\/bench\/deadlift max, rounded to the nearest 2\.5 kg/);
+    assert.match(r.steps, /ask before saving/);
+    profileStore = {maxes: {squat: 180, bench: 120, deadlift: 220}};
+    const all = JSON.parse((await call(client, 'get_template', {id: 'strength-8wk'})).body);
+    assert.deepEqual(all.missing, []);
+    assert.match(all.steps, /^1\. Replace every load/);
+    const none = await call(client, 'get_template', {id: 'nope'});
+    assert.equal(none.isError, true);
+    assert.match(none.body, /No template with id "nope"/);
+  } finally { profileStore = saved; await client.close(); }
+});
+
+test('save_program refuses a template plan whose placeholders were not filled', async () => {
+  const client = await connected();
+  const r = await call(client, 'save_program', {id: 'unfilled', program: {...templates[0].plan, start: '2028-01-03'}});
+  assert.equal(r.isError, true);
+  assert.match(r.body, /percentages are not worked out/);
+  assert.equal(programStore.unfilled, undefined);
   await client.close();
 });
