@@ -269,6 +269,32 @@ export function validatePlanV2(id,p){
   return e}
 
 
+// ---------- Templates ----------
+// templates/<id>.json: a ready-made plan to start from. Its main-lift loads are placeholders {pct, of}: a fraction of the
+// lifter's max of that lift (of: squat, bench or deadlift). Claude turns each into a final load (pct x the profile max,
+// rounded to the nearest rounding) and picks a start Monday before save_program, which refuses placeholders.
+// {id, title, summary, weeks, needs: [lift], rounding: kg, plan: {version 2 plan without start}}
+export function templateErrors(t){
+  if(!isObj(t))return ['the template must be an object'];
+  const e=[];
+  if(!PROGRAM_ID.test(t.id||''))e.push('id must be 1–40 lowercase letters, digits or dashes');
+  for(const k of ['title','summary'])if(!isText(t[k]))e.push(`${k} is required`);
+  if(!Array.isArray(t.needs)||!t.needs.length||!t.needs.every(l=>PROFILE_LIFTS.includes(l)))e.push(`needs must list lifts from ${PROFILE_LIFTS.join(', ')}`);
+  if(!posNum(t.rounding)||t.rounding>10)e.push('rounding must be a number of kg above 0, at most 10');
+  if(!isObj(t.plan))return e.concat('plan is required');
+  if(t.plan.start!=null)e.push('plan.start must be left out: it is chosen when the template is used');
+  if(t.weeks!==t.plan.weeks)e.push('weeks must equal plan.weeks');
+  // The plan is checked as it will be saved: each placeholder stands in for a final load, and is checked on its own.
+  const needs=new Set(Array.isArray(t.needs)?t.needs:[]),filled=JSON.parse(JSON.stringify(t.plan));filled.start='2001-01-01';
+  if(isObj(filled.days))for(const [k,d] of Object.entries(filled.days))if(isObj(d)&&Array.isArray(d.items))d.items.forEach((it,i)=>{
+    if(isObj(it)&&Array.isArray(it.sets))it.sets.forEach((x,j)=>{if(!isObj(x)||!isObj(x.load))return;
+      const {pct,of}=x.load,at=`${k} exercise ${i+1} set ${j+1}`;
+      if(!needs.has(of))e.push(`${at}: load is a share of "${of}", which needs does not list`);
+      if(!posNum(pct)||pct>1.1)e.push(`${at}: pct must be a number above 0 and at most 1.1`);
+      x.load=1})});
+  e.push(...strictPlanErrors(filled).map(m=>'plan: '+m),...validatePlanV2(t.id||'template',filled).map(m=>'plan: '+m));
+  return e}
+
 // ---------- Lifter profile ----------
 // users/{uid}/settings/profile: who the lifter is, for display and for Claude to read. The app works nothing out from it.
 // {weightClass?: text, heightCm?: number, birthDate?: "YYYY-MM-DD", trainingYears?: number,

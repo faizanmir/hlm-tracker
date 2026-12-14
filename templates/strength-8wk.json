@@ -1,0 +1,2611 @@
+{
+ "id": "strength-8wk",
+ "title": "Strength block, 8 weeks",
+ "weeks": 8,
+ "needs": [
+  "squat",
+  "bench",
+  "deadlift"
+ ],
+ "rounding": 2.5,
+ "summary": "Eight weeks, four days a week: two waves from sets of 6 down to 3 on squat, bench and deadlift, each ending in an easy week.",
+ "plan": {
+  "version": 2,
+  "units": "kg",
+  "checkin": [
+   {
+    "id": "bw",
+    "label": "Bodyweight",
+    "type": "number",
+    "unit": "kg"
+   },
+   {
+    "id": "sleep",
+    "label": "Sleep",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   },
+   {
+    "id": "note",
+    "label": "Week notes",
+    "type": "text"
+   }
+  ],
+  "readiness": [
+   {
+    "id": "energy",
+    "label": "Energy",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   },
+   {
+    "id": "sore",
+    "label": "Soreness",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   }
+  ],
+  "name": "Strength block",
+  "weeks": 8,
+  "sections": [
+   {
+    "title": "Rules",
+    "items": [
+     "Main-lift sets should end around RPE 8. Two sessions in a row at RPE 9 or more: take 5% off that lift the next week.",
+     "Weeks 4 and 8 are easy: keep them easy."
+    ]
+   }
+  ],
+  "weekMeta": {
+   "1": {
+    "label": "Wave 1",
+    "scheme": "4 \u00d7 6"
+   },
+   "2": {
+    "label": "Wave 1",
+    "scheme": "4 \u00d7 5"
+   },
+   "3": {
+    "label": "Wave 1",
+    "scheme": "4 \u00d7 4"
+   },
+   "4": {
+    "label": "Easy week",
+    "scheme": "3 \u00d7 5"
+   },
+   "5": {
+    "label": "Wave 2",
+    "scheme": "4 \u00d7 4"
+   },
+   "6": {
+    "label": "Wave 2",
+    "scheme": "4 \u00d7 3"
+   },
+   "7": {
+    "label": "Wave 2",
+    "scheme": "3 \u00d7 3"
+   },
+   "8": {
+    "label": "Easy week",
+    "scheme": "3 \u00d7 3"
+   }
+  },
+  "views": {
+   "charts": [
+    {
+     "title": "Sets done",
+     "metrics": [
+      "sets"
+     ]
+    },
+    {
+     "title": "Top set (kg)",
+     "metrics": [
+      "top:Squat",
+      "top:Bench",
+      "top:Deadlift"
+     ]
+    },
+    {
+     "title": "Bodyweight (kg)",
+     "metrics": [
+      "checkin:bw"
+     ]
+    }
+   ],
+   "compare": [
+    {
+     "label": "Sets done",
+     "metric": "sets"
+    },
+    {
+     "label": "Squat top set",
+     "metric": "top:Squat"
+    },
+    {
+     "label": "Bench top set",
+     "metric": "top:Bench"
+    },
+    {
+     "label": "Deadlift top set",
+     "metric": "top:Deadlift"
+    }
+   ],
+   "records": [
+    "Squat",
+    "Bench",
+    "Deadlift"
+   ]
+  },
+  "days": {
+   "w1-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w1-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w1-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "deadlift"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "deadlift"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "deadlift"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w1-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 8
+       },
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 8
+       },
+       {
+        "load": {
+         "pct": 0.6,
+         "of": "bench"
+        },
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w2-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "squat"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "squat"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "squat"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "squat"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w2-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w2-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "deadlift"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "deadlift"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "deadlift"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w2-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 7
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 7
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 7
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w3-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w3-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w3-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w3-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "bench"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w4-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w4-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w4-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "deadlift"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "deadlift"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w4-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 7
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 7
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 7
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w5-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "squat"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "squat"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w5-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "bench"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "bench"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w5-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "deadlift"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "deadlift"
+        },
+        "reps": 4
+       },
+       {
+        "load": {
+         "pct": 0.775,
+         "of": "deadlift"
+        },
+        "reps": 4
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w5-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 6
+       },
+       {
+        "load": {
+         "pct": 0.675,
+         "of": "bench"
+        },
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w6-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w6-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w6-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.825,
+         "of": "deadlift"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w6-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.725,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w7-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w7-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w7-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "deadlift"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w7-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.75,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   },
+   "w8-mon": {
+    "type": "train",
+    "title": "Squat",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "pause-bench",
+      "name": "Paused bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "split",
+      "name": "Split squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     }
+    ]
+   },
+   "w8-tue": {
+    "type": "train",
+    "title": "Bench",
+    "items": [
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "dips",
+      "name": "Dips",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "8-12"
+       }
+      ]
+     }
+    ]
+   },
+   "w8-thu": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.65,
+         "of": "deadlift"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "name": "Front squat",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     },
+     {
+      "id": "backext",
+      "name": "Back extension",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       },
+       {
+        "load": "RPE 8",
+        "reps": 12
+       }
+      ]
+     }
+    ]
+   },
+   "w8-fri": {
+    "type": "train",
+    "title": "Bench volume",
+    "items": [
+     {
+      "id": "cg-bench",
+      "name": "Close-grip bench",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       },
+       {
+        "load": {
+         "pct": 0.55,
+         "of": "bench"
+        },
+        "reps": 5
+       }
+      ]
+     },
+     {
+      "id": "ohp",
+      "name": "Overhead press",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       },
+       {
+        "load": "RPE 8",
+        "reps": 8
+       }
+      ]
+     },
+     {
+      "id": "chin",
+      "name": "Chin-up",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       },
+       {
+        "load": "RPE 8",
+        "reps": "6-10"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

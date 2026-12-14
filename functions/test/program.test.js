@@ -1,7 +1,8 @@
 // The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateProgram, validatePlanV2, strictPlanErrors, parsePlanJSON, PLAN_TEMPLATE, profileErrors} from '../program.js';
+import {readdirSync, readFileSync} from 'node:fs';
+import {validateProgram, validatePlanV2, strictPlanErrors, parsePlanJSON, PLAN_TEMPLATE, profileErrors, templateErrors} from '../program.js';
 
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
@@ -166,4 +167,42 @@ test('profile values of the wrong kind are rejected, naming the field', () => {
   assert.deepEqual(profileErrors([]), ['the profile must be an object']);
   assert.deepEqual(profileErrors({trainingYears: '6', weightClass: 'x'.repeat(41), maxes: 180}), [
     'trainingYears must be a number from 0 to 80', 'weightClass must be text of at most 40 characters', 'maxes must be an object like {squat: 180}']);
+});
+
+// The committed templates, read from the repo's templates/ folder.
+const TEMPLATE_DIR = new URL('../../templates/', import.meta.url);
+const templates = readdirSync(TEMPLATE_DIR).filter(f => f.endsWith('.json')).map(f => ({file: f, t: JSON.parse(readFileSync(new URL(f, TEMPLATE_DIR), 'utf8'))}));
+
+test('every committed template is valid, named after its file, and needs a max for each placeholder lift', () => {
+  assert.ok(templates.length >= 3, 'at least three templates');
+  for (const {file, t} of templates) {
+    assert.deepEqual(templateErrors(t), [], file);
+    assert.equal(file, t.id + '.json');
+  }
+});
+
+test('a template filled with final loads and a start Monday saves as a plan', () => {
+  for (const {t} of templates) {
+    const plan = JSON.parse(JSON.stringify(t.plan), (k, v) => (v && typeof v === 'object' && 'pct' in v ? 100 : v));
+    plan.start = '2027-01-04';
+    assert.deepEqual(strictPlanErrors(plan).concat(validateProgram(t.id, plan)), [], t.id);
+  }
+});
+
+test('a template as it stands cannot be saved: its placeholders are refused', () => {
+  const {t} = templates[0];
+  assert.match(strictPlanErrors({...t.plan, start: '2027-01-04'}).join(), /percentages are not worked out/);
+});
+
+test('template problems are named', () => {
+  const t = JSON.parse(JSON.stringify(templates[0].t));
+  t.id = 'Bad Id'; t.title = ''; t.needs = ['curl']; t.rounding = 0; t.weeks = 99; t.plan.start = '2027-01-04';
+  const day = Object.values(t.plan.days).find(d => d.type === 'train');
+  day.items[0].sets[0].load = {pct: 2, of: 'press'};
+  const e = templateErrors(t).join('\n');
+  for (const want of ['id must be', 'title is required', 'needs must list lifts', 'rounding must be', 'weeks must equal plan.weeks',
+    'plan.start must be left out', 'load is a share of "press"', 'pct must be a number above 0 and at most 1.1'])
+    assert.ok(e.includes(want), `missing "${want}" in:\n${e}`);
+  assert.deepEqual(templateErrors('x'), ['the template must be an object']);
+  assert.match(templateErrors({...templates[0].t, plan: undefined}).join(), /plan is required/);
 });

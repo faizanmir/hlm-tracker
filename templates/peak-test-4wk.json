@@ -1,0 +1,852 @@
+{
+ "id": "peak-test-4wk",
+ "title": "Peak and test, 4 weeks",
+ "weeks": 4,
+ "needs": [
+  "squat",
+  "bench",
+  "deadlift"
+ ],
+ "rounding": 2.5,
+ "summary": "Three weeks of heavy doubles and triples, then a light week of openers and a test day with three singles per lift.",
+ "plan": {
+  "version": 2,
+  "units": "kg",
+  "checkin": [
+   {
+    "id": "bw",
+    "label": "Bodyweight",
+    "type": "number",
+    "unit": "kg"
+   },
+   {
+    "id": "sleep",
+    "label": "Sleep",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   },
+   {
+    "id": "note",
+    "label": "Week notes",
+    "type": "text"
+   }
+  ],
+  "readiness": [
+   {
+    "id": "energy",
+    "label": "Energy",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   },
+   {
+    "id": "sore",
+    "label": "Soreness",
+    "type": "scale",
+    "min": 1,
+    "max": 5
+   }
+  ],
+  "name": "Peak and test",
+  "weeks": 4,
+  "sections": [
+   {
+    "title": "Rules",
+    "items": [
+     "Test-day singles: take the third only if the second moved at RPE 9 or less.",
+     "Sleep and eat well this month: it matters more than any extra set."
+    ]
+   }
+  ],
+  "weekMeta": {
+   "1": {
+    "label": "Peak"
+   },
+   "2": {
+    "label": "Peak"
+   },
+   "3": {
+    "label": "Peak"
+   },
+   "4": {
+    "label": "Test"
+   }
+  },
+  "views": {
+   "charts": [
+    {
+     "title": "Sets done",
+     "metrics": [
+      "sets"
+     ]
+    },
+    {
+     "title": "Top set (kg)",
+     "metrics": [
+      "top:Squat",
+      "top:Bench",
+      "top:Deadlift"
+     ]
+    },
+    {
+     "title": "Bodyweight (kg)",
+     "metrics": [
+      "checkin:bw"
+     ]
+    }
+   ],
+   "compare": [
+    {
+     "label": "Sets done",
+     "metric": "sets"
+    },
+    {
+     "label": "Squat top set",
+     "metric": "top:Squat"
+    },
+    {
+     "label": "Bench top set",
+     "metric": "top:Bench"
+    },
+    {
+     "label": "Deadlift top set",
+     "metric": "top:Deadlift"
+    }
+   ],
+   "records": [
+    "Squat",
+    "Bench",
+    "Deadlift"
+   ]
+  },
+  "days": {
+   "w1-mon": {
+    "type": "train",
+    "title": "Squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     }
+    ]
+   },
+   "w1-wed": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.8,
+         "of": "deadlift"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     }
+    ]
+   },
+   "w1-fri": {
+    "type": "train",
+    "title": "Light squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     }
+    ]
+   },
+   "w2-mon": {
+    "type": "train",
+    "title": "Squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "squat"
+        },
+        "reps": 2
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "bench"
+        },
+        "reps": 2
+       }
+      ]
+     }
+    ]
+   },
+   "w2-wed": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "deadlift"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "deadlift"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.85,
+         "of": "deadlift"
+        },
+        "reps": 2
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     }
+    ]
+   },
+   "w2-fri": {
+    "type": "train",
+    "title": "Light squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     }
+    ]
+   },
+   "w3-mon": {
+    "type": "train",
+    "title": "Squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "squat"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "squat"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "squat"
+        },
+        "reps": 2
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "bench"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "bench"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "bench"
+        },
+        "reps": 2
+       }
+      ]
+     }
+    ]
+   },
+   "w3-wed": {
+    "type": "train",
+    "title": "Deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 240,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "deadlift"
+        },
+        "reps": 2
+       },
+       {
+        "load": {
+         "pct": 0.875,
+         "of": "deadlift"
+        },
+        "reps": 2
+       }
+      ]
+     },
+     {
+      "id": "row",
+      "name": "Barbell row",
+      "rest": 90,
+      "sets": [
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       },
+       {
+        "load": "RPE 8",
+        "reps": 6
+       }
+      ]
+     }
+    ]
+   },
+   "w3-fri": {
+    "type": "train",
+    "title": "Light squat and bench",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.7,
+         "of": "squat"
+        },
+        "reps": 3
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 180,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       },
+       {
+        "load": {
+         "pct": 0.72,
+         "of": "bench"
+        },
+        "reps": 3
+       }
+      ]
+     }
+    ]
+   },
+   "w4-mon": {
+    "type": "train",
+    "title": "Openers",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.9,
+         "of": "squat"
+        },
+        "reps": 1
+       }
+      ],
+      "singles": true
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.9,
+         "of": "bench"
+        },
+        "reps": 1
+       }
+      ],
+      "singles": true
+     }
+    ]
+   },
+   "w4-wed": {
+    "type": "train",
+    "title": "Opener deadlift",
+    "items": [
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.9,
+         "of": "deadlift"
+        },
+        "reps": 1
+       }
+      ],
+      "singles": true
+     }
+    ]
+   },
+   "w4-sat": {
+    "type": "train",
+    "title": "Test day",
+    "items": [
+     {
+      "id": "squat",
+      "name": "Squat",
+      "track": "Squat",
+      "singles": true,
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.92,
+         "of": "squat"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 0.97,
+         "of": "squat"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 1.01,
+         "of": "squat"
+        },
+        "reps": 1,
+        "opt": true
+       }
+      ]
+     },
+     {
+      "id": "bench",
+      "name": "Bench press",
+      "track": "Bench",
+      "singles": true,
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.92,
+         "of": "bench"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 0.97,
+         "of": "bench"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 1.01,
+         "of": "bench"
+        },
+        "reps": 1,
+        "opt": true
+       }
+      ]
+     },
+     {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "track": "Deadlift",
+      "singles": true,
+      "rest": 300,
+      "sets": [
+       {
+        "load": {
+         "pct": 0.92,
+         "of": "deadlift"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 0.97,
+         "of": "deadlift"
+        },
+        "reps": 1
+       },
+       {
+        "load": {
+         "pct": 1.01,
+         "of": "deadlift"
+        },
+        "reps": 1,
+        "opt": true
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

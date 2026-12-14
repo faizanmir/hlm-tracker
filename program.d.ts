@@ -137,3 +137,16 @@ export interface Profile {
 export const PROFILE_LIFTS: ('squat' | 'bench' | 'deadlift')[];
 /** Problems with a profile fragment, each naming its field; empty when it can be saved. */
 export function profileErrors(p: unknown): string[];
+
+/** A ready-made plan in templates/: main-lift loads are {pct, of} placeholders that Claude fills from the profile maxes. */
+export interface Template {
+  id: string;
+  title: string;
+  summary: string;
+  weeks: number;
+  needs: ('squat' | 'bench' | 'deadlift')[];
+  rounding: number;
+  plan: Omit<Plan, 'start'>;
+}
+export function templateErrors(t: unknown): string[];
+
