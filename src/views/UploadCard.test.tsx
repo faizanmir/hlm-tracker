@@ -21,7 +21,7 @@ test('before a file is chosen there is no form, only the file picker and the tem
   const {actions} = setup();
   expect(screen.queryByLabelText('Program name')).toBeNull();
   expect(screen.queryByRole('button', {name: 'Save program'})).toBeNull();
-  await userEvent.click(screen.getByRole('button', {name: 'Download template'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Download example plan'}));
   expect(actions.downloadTemplate).toHaveBeenCalled();
 });
 

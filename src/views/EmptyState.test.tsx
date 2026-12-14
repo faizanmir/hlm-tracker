@@ -50,3 +50,11 @@ test('a failing program shows its first 8 problems only', () => {
   expect(screen.getByText('e8')).toBeTruthy();
   expect(screen.queryByText('e9')).toBeNull();
 });
+
+test('with templates, the empty state offers them before the upload', () => {
+  const {container} = setup({templates: {templates: [{id: 'beginner-3day', title: 'Beginner', summary: 'Six weeks.', weeks: 6, needs: ['squat']}],
+    maxes: undefined, start: new Date(2027, 0, 4), copy: async () => {}}});
+  const cards = [...container.querySelectorAll('.card')].map(c => c.id || c.textContent?.slice(0, 20));
+  expect(cards.indexOf('templates')).toBeGreaterThan(-1);
+  expect(container.querySelector('#templates')!.compareDocumentPosition(container.querySelector('#plan-file')!.closest('.card')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

@@ -6,7 +6,8 @@ import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,profileErrors} from "
 import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
-import {planBlock,pickBlock as pickBlockIn} from "./model/block";
+import {planBlock,pickBlock as pickBlockIn,nextFreeMonday} from "./model/block";
+import {TEMPLATES} from "./templates";
 import {sessionId,weekId,logsOf,merge,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {restAfterTick,addRestTime} from "./model/rest";
@@ -163,9 +164,11 @@ const trainActions={
   toggleDone:()=>{const {week:w,day:d}=S.view,s=getSess(w,d,true);patchSess(w,d,{done:!s.done});render()},
   commit:()=>requestRender(),
 };
-const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions});
+// Templates start after every existing block; the request is copied for the lifter to paste into Claude.
+const templatesProps=()=>({templates:TEMPLATES,maxes:D.profile.maxes,start:nextFreeMonday(allBlocks().list,today()),copy:t=>navigator.clipboard.writeText(t)});
+const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions,templates:templatesProps()});
 const blockProps=()=>({block:B,logs:logs(),currentWeek:TODAY.w,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),
-  actions:blockActions,uploadActions,dataActions});
+  actions:blockActions,uploadActions,dataActions,templates:templatesProps()});
 const page=pageRoot(document.getElementById('root'));
 // The profile opens from the header and closes back to the tab the lifter came from. It is not remembered across loads.
 const profileActions={

@@ -28,7 +28,7 @@ export function UploadCard({state, actions}: {state: UploadState; actions: Uploa
           e.target.value = '';
           if (f) actions.chooseFile(f);
         }} />
-        <button className="btn ghost" id="plan-template" onClick={() => actions.downloadTemplate()}>Download template</button>
+        <button className="btn ghost" id="plan-template" onClick={() => actions.downloadTemplate()}>Download example plan</button>
       </div>
       {message && <div className={message.ok ? 'ok-msg' : 'alert'} style={{marginTop: '12px'}}>{message.text}</div>}
       {draft && check && <>

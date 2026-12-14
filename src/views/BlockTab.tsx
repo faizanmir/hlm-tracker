@@ -1,4 +1,6 @@
 // The Block tab: week-by-week overview, program upload and data tools.
+import {TemplatesCard} from './TemplatesCard';
+import type {TemplatesCardProps} from './TemplatesCard';
 import {dstr} from '../../program.js';
 import type {Block} from '../model/block';
 import {dateOf} from '../model/dates';
@@ -27,6 +29,8 @@ export interface BlockTabProps {
   actions: BlockTabActions;
   uploadActions: UploadActions;
   dataActions: DataActions;
+  /** "Start from a template"; absent shows none. */
+  templates?: TemplatesCardProps;
 }
 
 export function BlockTab(p: BlockTabProps) {
@@ -36,6 +40,7 @@ export function BlockTab(p: BlockTabProps) {
       <h2>{block.weeks}-week overview</h2></div>
     <BadPrograms bad={p.bad} />
     <Overview {...p} />
+    {p.templates && <TemplatesCard {...p.templates} />}
     <UploadCard state={p.upload} actions={p.uploadActions} />
     <DataCard email={p.email} actions={p.dataActions} />
   </>;
