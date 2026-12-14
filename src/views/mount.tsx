@@ -11,6 +11,8 @@ import type {BlockTabProps} from './BlockTab';
 import {EmptyState} from './EmptyState';
 import type {EmptyStateProps} from './EmptyState';
 import {Rules} from './Rules';
+import {WeekLog} from './WeekLog';
+import type {WeekLogProps} from './WeekLog';
 
 export interface SharedView {
   /** Renders node into the element, taking it over from the vanilla renderer if needed. Synchronous. */
@@ -44,3 +46,4 @@ export const rulesView = (block: Block) => <Rules blockName={block.name} section
 export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;
 export const emptyView = (props: EmptyStateProps) => <EmptyState {...props} />;
 export const compareView = (props: CompareTabProps) => <CompareTab {...props} />;
+export const weekLogView = (props: WeekLogProps) => <WeekLog {...props} />;

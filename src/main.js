@@ -5,15 +5,14 @@ import {firebaseConfig} from "../config.js";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,
   DEFAULT_FIELDS,LOG_KEY,upgradeV1,estimateMax} from "../program.js";
 import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
-import {fmt,parseTime,fmtTime,scaleRange,fmtSet,fmtVol as fmtVolIn} from "./model/format";
+import {fmt,parseTime,fmtTime,fmtSet} from "./model/format";
 import {newUpload,checkUpload} from "./model/upload";
-import {CHART,weekX,valueY,bars,lineRange,line} from "./model/charts";
 import {planBlock,pickBlock as pickBlockIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {sharedView,rulesView,blockView,emptyView,compareView} from "./views/mount";
+import {sharedView,rulesView,blockView,emptyView,compareView,weekLogView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -159,56 +158,6 @@ function prevText(w,ex,prev,cur){
   else if(!isNaN(pw)&&cw===pw&&cr===pr)t+=' · matched';
   return t}
 function prevLine(w,d,ex,si,cur,idp){const p=prevEntry(w,d,ex,si);return p?`<span class="prev" id="pv-${idp}">${prevText(w,ex,p,cur)}</span>`:''}
-const fmtVol=v=>fmtVolIn(v,B.units);
-// Encouraging summary built only from what was actually logged: no praise for work that isn't there.
-function weekPraise(w){
-  const st=weekStats(w),k=B.wk(w);
-  if(!st.done){return TODAY.w<w?{big:`Week ${w} hasn't started yet.`,lines:[]}:{big:'Nothing logged for this week yet.',lines:['Fill in your sets on the Train tab and this card adds them up.']}}
-  const lines=[];let big;
-  if(st.done>=st.total)big=`All ${st.total} sets done. A complete week.`;
-  else if(st.pct>=75)big=`${st.done} of ${st.total} sets done. Solid week.`;
-  else big=`${st.done} sets done this week. Every one counts toward week ${B.weeks}.`;
-  if(k.deload)lines.push('Deload respected. Recovery is part of the training.');
-  if(st.vol)lines.push(`You moved ${fmtVol(st.vol)} in total.`);
-  if(st.dist)lines.push(`You covered ${fmt(st.dist)} ${B.distanceUnit}.`);
-  const pv=w>1?weekStats(w-1):null;
-  if(pv&&pv.vol&&st.vol>pv.vol&&!k.deload&&!B.wk(w-1).deload)lines.push(`That's ${Math.round((st.vol/pv.vol-1)*100)}% more volume than week ${w-1}.`);
-  if(pv)for(const n of B.series){if(st.top[n]!=null&&pv.top[n]!=null&&st.top[n]>pv.top[n])lines.push(`${n} top set up ${fmt(st.top[n]-pv.top[n])} ${B.units} on last week.`)}
-  const logged=B.checkin.filter(c=>c.type!=='text');
-  if(logged.length&&logged.every(c=>st.ck[c.id]!=null))lines.push('Recovery fully logged. That keeps the plan honest.');
-  return {big,lines}}
-// Small SVG charts across every week of the block. The selected week is drawn in the accent colour.
-const {width:CW,height:CH,padLeft:PL,padRight:PR,padTop:PT,padBottom:PB}=CHART;
-const cx=i=>weekX(i,B.weeks);
-function chartFrame(lo,hi,fmtY){let g='';for(const v of [lo,hi]){const y=valueY(v,lo,hi);g+=`<line x1="${PL}" x2="${CW-PR}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${PL-4}" y="${y+3}" text-anchor="end" font-size="9" style="fill:var(--muted)">${fmtY(v)}</text>`}
-  for(let i=1;i<=B.weeks;i++)g+=`<text x="${cx(i)}" y="${CH-4}" text-anchor="middle" font-size="9" style="fill:var(--muted)">W${i}</text>`;return g}
-function barChart(vals,sel,fmtY,fmtV){const b=bars(vals,B.weeks);let g=chartFrame(0,b.hi,fmtY);
-  for(const r of b.bars){g+=`<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="2" style="fill:${r.week===sel?'var(--accent)':'var(--sunk)'};stroke:var(--line)"/>`;
-    if(r.week===sel)g+=`<text x="${cx(r.week)}" y="${r.y-3}" text-anchor="middle" font-size="9.5" font-weight="600" style="fill:var(--ink)">${fmtV(r.value)}</text>`}
-  return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>`}
-function lineChart(series,sel,fmtY,fixed){const range=lineRange(series.flatMap(s=>s.vals),fixed);if(!range)return '<p class="note">Nothing logged yet.</p>';
-  const [lo,hi]=range;
-  let g=chartFrame(lo,hi,fmtY);g+=`<line x1="${cx(sel)}" x2="${cx(sel)}" y1="${PT-6}" y2="${CH-PB}" style="stroke:var(--accent);stroke-dasharray:2 3"/>`;
-  for(const s of series){const l=line(s.vals,B.weeks,lo,hi);
-    g+=`<path d="${l.path}" fill="none" style="stroke:${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
-    for(const p of l.points)g+=`<circle cx="${p.x}" cy="${p.y}" r="${p.week===sel?3.5:2.2}" style="fill:${s.color}"><title>W${p.week} ${esc(s.name)}: ${p.value}</title></circle>`}
-  return `<svg viewBox="0 0 ${CW} ${CH}" role="img">${g}</svg>${series.length>1?`<div class="legend">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`:''}`}
-const SERIES_COLORS=['var(--vol)','var(--int)','var(--test)','var(--accent)','var(--done)','var(--warn)','var(--ink)'];
-const SCALE_COLORS=['var(--accent)','var(--done)','var(--warn)','var(--vol)','var(--int)','var(--test)','var(--ink)'];
-// Scale check-in fields grouped by range, so each chart has one fixed axis.
-function scaleGroups(){const g={};for(const c of B.checkin)if(c.type==='scale'){const r=scaleRange(c);(g[r.join('–')]=g[r.join('–')]||{range:r,fields:[]}).fields.push(c)}return Object.values(g)}
-function renderProgress(w){
-  const st=[];for(let i=1;i<=B.weeks;i++)st.push(weekStats(i));const pr=weekPraise(w);
-  let h=`<div class="card praise"><p class="big">${esc(pr.big)}</p>${pr.lines.length?`<ul>${pr.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`;
-  const chart=(title,svg)=>`<div class="chart"><div class="eyebrow">${esc(title)}</div>${svg}</div>`;
-  let c=chart('Sets done',barChart(st.map(x=>x.done?x.pct:0),w,v=>v+'%',v=>v+'%'));
-  if(B.has.volume)c+=chart(`Volume (${B.units} × reps)`,barChart(st.map(x=>x.vol),w,fmtVol,fmtVol));
-  if(B.has.distance)c+=chart(`Distance (${B.distanceUnit})`,barChart(st.map(x=>x.dist),w,v=>fmt(v),v=>fmt(v)));
-  if(B.has.time)c+=chart('Time (min)',barChart(st.map(x=>x.mins),w,v=>v,v=>v));
-  if(B.series.length)c+=chart(`Top set per main lift (${B.units})`,lineChart(B.series.map((n,i)=>({name:n,color:SERIES_COLORS[i%SERIES_COLORS.length],vals:st.map(x=>x.top[n])})),w,v=>v));
-  for(const f of B.checkin.filter(x=>x.type==='number'))c+=chart(f.label+(f.unit?` (${f.unit})`:''),lineChart([{name:f.label,color:'var(--ink)',vals:st.map(x=>x.ck[f.id])}],w,v=>v));
-  for(const g of scaleGroups())c+=chart(`Recovery markers (${g.range.join('–')})`,lineChart(g.fields.map((f,i)=>({name:f.label,color:SCALE_COLORS[i%SCALE_COLORS.length],vals:st.map(x=>x.ck[f.id])})),w,v=>v,g.range));
-  return h+`<div class="card"><h3>Block progress</h3><div class="charts">${c}</div></div>`}
 // ---------- Render ----------
 function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
 // ---------- React views: props and actions ----------
@@ -227,6 +176,10 @@ const blockActions={
   goToWeek:w=>{S.view.week=w;S.view.tab='train';S.view.day=TODAY.w===w?TODAY.d:0;persistView();render();window.scrollTo(0,0)},
   setRef:(id,v)=>setRef(id,v),
   commitRefs:()=>requestRender(),
+};
+const weekLogActions={
+  setCheckin:(w,id,value)=>{patchWeek(w,{[id]:value});if(typeof value!=='string')render()},
+  commit:()=>requestRender(),
 };
 const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions});
 const blockProps=()=>({block:B,logs:logs(),currentWeek:TODAY.w,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),
@@ -260,8 +213,9 @@ function render(){
   const app=$('app');
   if(v.tab==='block')appView.show(blockView(blockProps()));
   else if(v.tab==='rules')appView.show(rulesView(B));
+  else if(v.tab==='week')appView.show(weekLogView({block:B,logs:logs(),week:v.week,todayWeek:TODAY.w,checkin:getWeek(v.week),actions:weekLogActions}));
   else if(v.tab==='compare')appView.show(compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek}));
-  else{appView.release();app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):renderWeekLog(v.week)}
+  else{appView.release();app.innerHTML=renderDay(v.week,v.day)}
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
 }
 
@@ -329,26 +283,6 @@ function estimateCard(w,ref,ex){const b=bestFor(w,e=>e.estimate===ref),r=(B.plan
   const diff=est!=null&&typeof r.value==='number'?est-r.value:null;
   return `<div class="card"><div class="eyebrow">Max estimate · ${esc(ex.track||r.name||ref)}</div><p style="margin:6px 0 0">${b?`Heaviest single ${fmtSet(b)} → <strong>${est?fmt(est)+' '+B.units+' est. max':`needs RPE ${Math.min(...rpes)}–${Math.max(...rpes)}`}</strong>${diff!=null?` <span class="muted">(${diff>=0?'+':''}${fmt(diff)} vs current input)</span>`:''}`:'Tick your singles with their RPE and the estimate appears here.'}</p></div>`}
 
-function renderWeekLog(w){
-  const k=B.wk(w),wl=getWeek(w)||{};
-  let h=`<div class="head ph-${k.ph}"><div class="eyebrow">${weekRange(w)}<span class="chip">${esc(phaseLabel(k))}</span></div><h2>Week ${w} log</h2>${B.series.length?'<p class="rule">Main lifts fill in from the heaviest ticked set of each session.</p>':''}</div>`;
-  h+=renderProgress(w);
-  const rows=B.series.map(n=>({n,t:seriesTarget(w,n)})).filter(x=>x.t);
-  if(rows.length){
-    const xf=[];for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.type==='train')for(const e of day.items)if(e.track)for(const f of e.extra)if(!xf.some(x=>x.id===f.id))xf.push(f)}
-    h+=`<div class="card tbl"><table><thead><tr><th>Lift</th><th class="num">Target</th><th class="num">Done</th>${xf.map(f=>`<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>`;
-    for(const {n,t} of rows){const b=bestSet(w,n);
-      h+=`<tr><td>${esc(n)} (${DAYN[t.d]})</td><td class="num">${t.load!=null?fmt(t.load):'Singles'}</td><td class="num">${fmtSet(b)}</td>${xf.map(f=>`<td>${esc(b?extraVal(b.s,b.ex.id,f.id):'')||'–'}</td>`).join('')}</tr>`}
-    h+=`</tbody></table></div>`}
-  const rate=c=>{const [lo,hi]=scaleRange(c),ns=[];for(let n=lo;n<=hi;n++)ns.push(n);
-    return `<label class="f">${esc(c.label)}<div class="rate" role="group" aria-label="${esc(c.label)}">${ns.map(n=>`<button id="rt-${esc(c.id)}-${n}" data-rate="${esc(c.id)}" data-n="${n}" aria-pressed="${wl[c.id]===n}">${n}</button>`).join('')}</div></label>`};
-  const num=c=>`<label class="f" for="ck-${esc(c.id)}-${w}">${esc(c.label)}${c.unit?` (${esc(c.unit)})`:''}<input type="text" inputmode="decimal" id="ck-${esc(c.id)}-${w}" data-wf="${esc(c.id)}" value="${esc(wl[c.id])}"></label>`;
-  const text=c=>`<label class="f" for="ck-${esc(c.id)}-${w}" style="margin-top:10px">${esc(c.label)}<textarea id="ck-${esc(c.id)}-${w}" data-wf="${esc(c.id)}">${esc(wl[c.id])}</textarea></label>`;
-  if(B.checkin.length){const top=B.checkin.filter(c=>c.type!=='text');
-    h+=`<div class="card">${top.length?`<div class="grid2">${top.map(c=>c.type==='scale'?rate(c):num(c)).join('')}</div>`:''}
-    ${B.checkin.filter(c=>c.type==='text').map(text).join('')}</div>`}
-  return h;
-}
 async function saveUpload(){
   if(!S.upload)return;const r=checkUpload(S.upload,allBlocks().list,programIds());if(!r.ok)return;
   try{setSync('Saving…');await setDoc(doc(fs,'users',uid,'programs',r.id),Object.assign({},r.program,{updatedAt:serverTimestamp()}));
@@ -387,7 +321,6 @@ const app=$('app');
 app.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const {week:w,day:d}=S.view;
   if(t.id==='signin'){signIn();return}
-  if(t.dataset.rate){const wl=getWeek(w,true);const n=+t.dataset.n;patchWeek(w,{[t.dataset.rate]:wl[t.dataset.rate]===n?null:n});render();return}
   if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
   if(t.dataset.act==='set'){const row=t.closest('.row');const exId=row.dataset.ex,si=+row.dataset.si;const s=getSess(w,d,true);
     const cur=((s.sets||{})[exId]||{})[si]||{};const a={done:!cur.done};
@@ -407,11 +340,9 @@ app.addEventListener('input',e=>{
     const pv=row.querySelector('.prev'),p=prevEntry(w,d,ex,+si);if(pv&&p)pv.innerHTML=prevText(w,ex,p,getSess(w,d).sets[exId][si]);return}
   if(el.dataset.f){patchSess(w,d,{[el.dataset.f]:el.value});return}
   if(el.dataset.xf&&el.tagName==='INPUT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}});return}
-  if(el.dataset.wf){patchWeek(w,{[el.dataset.wf]:el.value});return}
 });
 app.addEventListener('change',e=>{const el=e.target;const {week:w,day:d}=S.view;
   if(el.dataset.xf&&el.tagName==='SELECT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}})}
-  if(el.dataset.wf)requestRender();
 });
 
 initStore();

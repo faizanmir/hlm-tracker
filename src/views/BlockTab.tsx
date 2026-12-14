@@ -1,5 +1,4 @@
 // The Block tab: week-by-week overview, reference values, max estimate, program upload and data tools.
-import {useState} from 'react';
 import {dstr} from '../../program.js';
 import type {Ref} from '../../program.js';
 import type {Block} from '../model/block';
@@ -12,6 +11,7 @@ import type {BadProgram} from './BadPrograms';
 import {BadPrograms} from './BadPrograms';
 import type {DataActions} from './DataCard';
 import {DataCard} from './DataCard';
+import {DraftField} from './DraftField';
 import type {UploadActions, UploadState} from './UploadCard';
 import {UploadCard} from './UploadCard';
 
@@ -83,17 +83,11 @@ function SeriesCell({block, logs, w, name}: {block: Block; logs: Logs; w: number
   return <>{target.load != null ? fmt(target.load) : 'Est.'}{best && <><br /><span className="muted small">{fmtSet(best)}</span></>}</>;
 }
 
-/**
- * One reference value. What the lifter types is kept locally while the input has focus, so a value the block can't
- * use yet (an empty box, "1") never snaps back; each keystroke is still sent on, and leaving the input redraws.
- */
+/** One reference value; each keystroke is sent on, and leaving the input redraws the loads that use it. */
 function RefInput({id, r, units, actions}: {id: string; r: Ref; units: string; actions: BlockTabActions}) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const stored = r.value == null ? '' : String(fmt(r.value));
   return <label className="f" htmlFor={'ref-' + id}>{r.name} ({units})
-    <input type="text" inputMode="decimal" id={'ref-' + id} value={typed ?? stored}
-      onChange={e => { setTyped(e.target.value); actions.setRef(id, parseFloat(e.target.value)); }}
-      onBlur={() => { if (typed !== null) { setTyped(null); actions.commitRefs(); } }} />
+    <DraftField inputMode="decimal" id={'ref-' + id} stored={r.value == null ? '' : String(fmt(r.value))}
+      onType={v => actions.setRef(id, parseFloat(v))} onCommit={() => actions.commitRefs()} />
   </label>;
 }
 
