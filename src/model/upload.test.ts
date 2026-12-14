@@ -58,3 +58,22 @@ test('the summary counts training days, exercises and sets, and gives the last d
   expect(s.exercises).toBeGreaterThanOrEqual(s.trainingDays);
   expect(s.sets).toBeGreaterThanOrEqual(s.exercises);
 });
+
+test('the template makes a version 2 plan with final loads, the classic check-in and views for its tracks', () => {
+  const r = checkUpload({fileName: 't.csv', text: CSV_TEMPLATE, name: 'My block', start: '2027-03-01'}, [], []);
+  if (!r.ok) throw new Error(r.errors.join());
+  expect(r.program.version).toBe(2);
+  expect(r.program.days['w1-mon'].items![0]).toMatchObject({track: 'Bench', sets: [{load: 90, reps: 5}]});
+  expect(r.program.checkin!.map(c => c.id)).toEqual(['bw', 'sleep', 'appetite', 'motivation', 'note']);
+  expect(r.program.views!.compare!.map(c => c.metric)).toContain('top:Deadlift');
+});
+
+test('a percentage load is refused, naming the line', () => {
+  const r = checkUpload({fileName: 't.csv', text: 'week,day,exercise,sets,reps,load\n1,Mon,Bench,3,5,75%bench\n', name: 'X', start: '2027-03-01'}, [], []);
+  expect(r.errors).toEqual(['Line 2: load "75%bench" must be the final weight, e.g. 102.5; percentages are not worked out']);
+});
+
+test('a CSV with the old lift or phase columns says what replaces them', () => {
+  const r = checkUpload({fileName: 't.csv', text: 'week,day,exercise,lift,phase,sets,reps,load\n1,Mon,Bench,bench,vol,3,5,90\n', name: 'X', start: '2027-03-01'}, [], []);
+  expect(r.errors).toEqual(['Column lift is no longer used: use track, any series name such as Bench.', 'Column phase is no longer used: put the phase name in week_label.']);
+});

@@ -99,12 +99,13 @@ export function loadError(l: unknown): string | null;
 export function validateProgram(id: string, p: unknown): string[];
 export function parseCSV(text: string): string[][];
 export const CSV_DAYS: Record<string, string>;
-export const CSV_LIFTS: Record<string, string>;
-export const CSV_PHASES: Record<string, Phase>;
 export function slug(t: string): string;
-export function parseLoad(v: string): number | string | PercentLoad;
+export function parseLoad(v: string): number | string;
 export function parseReps(v: string): number | string;
-export function csvToProgram(text: string, name: string, start: string): { program: ProgramV1; errors: string[] };
+/** A version 2 plan from CSV text; program is missing when the file has no rows or misses columns. */
+export function csvToProgram(text: string, name: string, start: string): { program?: Plan; errors: string[] };
+/** Reasons a plan can't be saved beyond validateProgram: version 1, refs, rounding, rpeTable, phases, estimate, percent loads. */
+export function strictPlanErrors(p: unknown): string[];
 export function programId(name: string, start: string): string;
 export function overlapErrors(id: string, p: { start: string; weeks: number }, list: BlockSpan[]): string[];
 export function isoDate(d: Date): string;

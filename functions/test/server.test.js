@@ -233,13 +233,14 @@ async function connected() {
   const {access_token} = await (await exchange(id, await codeFor(id))).json();
   return mcpClient(access_token);
 }
-const WINTER = {name: 'Winter base', start: '2027-01-04', weeks: 1,
-  days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', lift: 'bench', main: true, sets: [{load: {pct: 0.7, of: 'bench', plus: 2.5}, reps: 5}]}]}}};
+const WINTER = {version: 2, name: 'Winter base', start: '2027-01-04', weeks: 1, units: 'kg',
+  days: {'w1-mon': {type: 'train', items: [{id: 'bench', name: 'Bench Press', track: 'Bench', sets: [{load: 87.5, reps: 5}]}]}}};
 
-test('program_format explains loads and the id rule', async () => {
+test('program_format explains final loads, views and the id rule', async () => {
   const client = await connected();
   const f = (await call(client, 'program_format')).body;
-  assert.match(f, /MROUND/);
+  assert.match(f, /Percentages are not accepted/);
+  assert.match(f, /views\?:/);
   assert.match(f, /keep the ids of exercises that were logged/);
   await client.close();
 });
@@ -248,7 +249,7 @@ test('save_program saves a valid JSON program, then replacing keeps the old vers
   const client = await connected();
   const first = JSON.parse((await call(client, 'save_program', {id: 'winter-base', program: WINTER})).body);
   assert.deepEqual([first.saved, first.replaced], ['winter-base', false]);
-  assert.equal(programStore['winter-base'].days['w1-mon'].items[0].sets[0].load.plus, 2.5);
+  assert.equal(programStore['winter-base'].days['w1-mon'].items[0].sets[0].load, 87.5);
   clock += 1000;
   const edited = structuredClone(WINTER); edited.name = 'Winter base v2';
   const second = JSON.parse((await call(client, 'save_program', {id: 'winter-base', program: edited})).body);
@@ -266,7 +267,7 @@ test('save_program saves a valid JSON program, then replacing keeps the old vers
 test('save_program refuses invalid and overlapping programs and saves nothing', async () => {
   const client = await connected();
   const before = JSON.stringify(programStore);
-  const bad = await call(client, 'save_program', {id: 'bad', program: {name: 'Bad', start: '2027-02-02', weeks: 1, days: {}}});
+  const bad = await call(client, 'save_program', {id: 'bad', program: {...WINTER, name: 'Bad', start: '2027-02-02'}});
   assert.equal(bad.isError, true);
   assert.match(bad.body, /start must be a Monday/);
   const overlap = await call(client, 'save_program', {id: 'clash', program: {...WINTER, name: 'Clash', start: '2026-12-14'}});
@@ -279,10 +280,15 @@ test('save_program refuses invalid and overlapping programs and saves nothing', 
 
 test('save_program accepts CSV and reports CSV line errors', async () => {
   const client = await connected();
-  const csv = 'week,day,exercise,lift,sets,reps,load\n1,Mon,Bench Press,bench,3,5,75%bench\n1,Sat,Squat,squat,3,5,75%squat\n';
+  const csv = 'week,day,exercise,track,sets,reps,load\n1,Mon,Bench Press,Bench,3,5,90\n1,Sat,Squat,Squat,3,5,110\n';
   const r = JSON.parse((await call(client, 'save_program', {csv, name: 'Spring', start: '2027-03-01'})).body);
   assert.equal(r.saved, 'spring-20270301');
-  assert.deepEqual(programStore['spring-20270301'].days['w1-mon'].items[0].sets[0].load, {pct: 0.75, of: 'bench'});
+  const saved = programStore['spring-20270301'];
+  assert.equal(saved.version, 2);
+  assert.equal(saved.days['w1-mon'].items[0].sets[0].load, 90);
+  assert.equal(saved.days['w1-mon'].items[0].track, 'Bench');
+  const pct = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Mon,Bench,3,5,75%bench\n', name: 'Pct', start: '2027-04-05'});
+  assert.match(pct.body, /Line 2: load "75%bench" must be the final weight/);
   const bad = await call(client, 'save_program', {csv: 'week,day,exercise,sets,reps,load\n1,Funday,Row,3,5,50\n', name: 'X', start: '2027-04-05'});
   assert.match(bad.body, /Line 2: day "Funday"/);
   await client.close();
@@ -290,11 +296,11 @@ test('save_program accepts CSV and reports CSV line errors', async () => {
 
 test('the HLM block can be edited through id hlm but not deleted', async () => {
   const client = await connected();
-  const hlm = {name: 'HLM Block', start: '2026-10-05', weeks: 11, days: {'w11-tue': {type: 'train', items: [{id: 'dead-single', name: 'Deadlift singles', lift: 'dead', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'dead'}, reps: 1}]}]}}};
+  const hlm = {version: 2, name: 'HLM Block', start: '2026-10-05', weeks: 11, units: 'kg', days: {'w11-tue': {type: 'train', items: [{id: 'dead-single', name: 'Deadlift singles', track: 'Deadlift', singles: true, sets: [{load: 185, reps: 1}]}]}}};
   programStore.hlm = structuredClone(hlm);
   const got = JSON.parse((await call(client, 'get_program', {id: 'hlm'})).body);
   assert.equal(got.days['w11-tue'].items[0].id, 'dead-single');
-  hlm.days['w11-tue'].items[0].sets.push({load: {pct: 0.95, of: 'dead', plus: 5}, reps: 1, opt: true});
+  hlm.days['w11-tue'].items[0].sets.push({load: 195, reps: 1, opt: true});
   const saved = JSON.parse((await call(client, 'save_program', {id: 'hlm', program: hlm})).body);
   assert.equal(saved.replaced, true);
   assert.equal(programStore.hlm.days['w11-tue'].items[0].sets.length, 2);
@@ -370,4 +376,33 @@ test('only the error code and message of an error body are logged', () => {
   assert.deepEqual(errorSummary('<html>secret-3</html>'), {format: 'non-json'});
   assert.deepEqual(errorSummary(''), {});
   assert.ok(!JSON.stringify(errorSummary('{"error":{"code":1,"message":"x","token":"secret-4"}}')).includes('secret'));
+});
+
+test('save_program refuses version 1 programs and the fields the tracker no longer works out, and saves nothing', async () => {
+  const client = await connected();
+  const before = JSON.stringify(programStore);
+  const v1 = await call(client, 'save_program', {id: 'old', program: {name: 'Old', start: '2027-05-03', weeks: 1, days: {}}});
+  assert.match(v1.body, /version must be 2/);
+  const old = structuredClone(WINTER);
+  Object.assign(old, {start: '2027-05-03', refs: {b: {name: 'Bench', value: 120}}, rounding: 2.5, rpeTable: [{rpe: 8, pct: 0.92}], weekMeta: {1: {label: 'Base', ph: 'vol'}}});
+  old.days['w1-mon'].items[0].estimate = 'b';
+  old.days['w1-mon'].items[0].sets[0].load = {pct: 0.7, of: 'b'};
+  const r = await call(client, 'save_program', {id: 'old', program: old});
+  assert.equal(r.isError, true);
+  for (const reason of ['refs is no longer', 'rounding is no longer', 'rpeTable is no longer', 'weekMeta.1.ph is no longer', 'w1-mon exercise 1: estimate', 'w1-mon exercise 1 set 1: load must be a final number'])
+    assert.ok(r.body.includes(reason), reason + ' in ' + r.body);
+  assert.equal(JSON.stringify(programStore), before);
+  await client.close();
+});
+
+test('restore_program_version refuses a version in the old format and leaves the current program alone', async () => {
+  const client = await connected();
+  programStore['legacy-block'] = {...structuredClone(WINTER), name: 'Legacy now', start: '2027-07-05'};
+  history['legacy-block~1'] = {programId: 'legacy-block', savedAt: 1, program: {name: 'Legacy', start: '2027-07-05', weeks: 1, days: {}}};
+  const r = await call(client, 'restore_program_version', {version_id: 'legacy-block~1'});
+  assert.equal(r.isError, true);
+  assert.match(r.body, /old format/);
+  assert.equal(programStore['legacy-block'].name, 'Legacy now');
+  delete programStore['legacy-block']; delete history['legacy-block~1'];
+  await client.close();
 });

@@ -1,7 +1,7 @@
 // MCP tools over one user's tracker data. data is the interface in firestore.js (or a fake in tests).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {HLM_SPAN, blockSpans, validateProgram, isoDate, csvToProgram, programId, overlapErrors, CSV_TEMPLATE} from './program.js';
+import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, csvToProgram, programId, overlapErrors, CSV_TEMPLATE} from './program.js';
 
 const DEFAULT_1RM = {s: 142.5, b: 120, d: 205};
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
@@ -23,19 +23,34 @@ function logsOf(blockId, docs, week) {
   return out;
 }
 
-const FORMAT = `A program is a JSON document:
-{name, start:"YYYY-MM-DD" (must be a Monday), weeks (1-52), notes?, warmup?:[text],
- weekMeta?: {"1": {label, ph:"vol|int|del|test", n?: phase number, deload?, test?, rule?: text shown on every day, scheme?: short text}},
- days: {"w1-mon": {type:"train|recovery|rest", title?, text? (recovery/rest), warmup?:[text] (replaces the program warm-up that day),
-   items?: [{id, name, lift?:"squat|bench|dead", main?: true for the tracked main lift, singles?, rpe?, note?,
-     sets: [{load, reps, rpe?, opt?: true for optional sets}]}]}}}
+const FORMAT = `A program is a version 2 plan. The tracker works nothing out: every load, rep, RPE, label, chart and comparison
+comes from the plan as written. A JSON document:
+{version: 2, name, start: "YYYY-MM-DD" (a Monday), weeks (1-52), units: "kg" | "lb", distanceUnit?: "km" | "mi" | "m",
+ sections?: [{title, items: [text]}]   rules, warnings and notes shown on the Block tab,
+ warmup?: [text],
+ checkin?: [{id, label, type: "number" | "scale" | "text", unit?, min?, max?}]   the weekly check-in form,
+ weekMeta?: {"1": {label, rule?: text shown on every day of the week, scheme?: short text}},
+ views?: {charts?: [{title, metrics: [metric], range?: {min, max}}], compare?: [{label, metric}]},
+ days: {"w1-mon": {type: "train" | "recovery" | "rest", title?, text? (recovery/rest), warmup?: [text] (replaces the plan warm-up that day),
+   items?: [{id, name, note?, rpe?, track?: series name (exercises with the same track form one line on charts, e.g. "Bench"),
+     singles?: true for heavy singles, fields?: subset of ["load","reps","time","distance","rpe"] (default load, reps, rpe),
+     extra?: [{id, label, type: "text" | "choice", options?: [text]}]   per-exercise notes, e.g. bar speed,
+     sets: [{load?, reps?, time?, distance?, rpe?, opt?: true for optional sets}]}]}}}
+load is the final weight in units (102.5) or text ("RPE 8", "Light"). Percentages are not accepted: work them out before saving.
+reps is a number or text ("8-10", "30s"); time is seconds or text; distance a number in distanceUnit or text; rpe a number or text.
+metric: "sets" | "volume" | "distance" | "time" (weekly totals, drawn as bars, alone in their chart) | "top:<track>" (heaviest
+ticked set of that track) | "checkin:<id>" (a check-in field). top and checkin metrics are lines and can share a chart.
+A plan without views shows no charts and no comparisons.
 Day keys are w{week}-{mon|tue|wed|thu|fri|sat|sun}. Days not listed are rest days.
-load is one of: a kg number (100); {pct: 0.75, of: "bench"} meaning MROUND(bench 1RM × 0.75, 2.5); {pct, of, plus: 5} adds kg after rounding; or text ("RPE 8", "Light").
-reps is a number or text ("30s", "8-10"). Exercise ids are lowercase letters, digits and dashes, unique within a day.
+Exercise ids are lowercase letters, digits and dashes, unique within a day.
 Logged sets are matched to exercises by id: when editing a block that already has logs, keep the ids of exercises that were logged.
-Blocks may not overlap in dates. The built-in HLM block has id "hlm"; it can be edited but not deleted.
+Blocks may not overlap in dates. The HLM block has id "hlm"; it can be edited but not deleted.
+No longer accepted: version 1 programs, refs, rounding, rpeTable, estimate, and weekMeta ph, n, deload and test.
 
-CSV is also accepted (save_program with csv, name and start): one row per exercise per day; rows for the same exercise on the same day add sets.
+CSV is also accepted (save_program with csv, name and start): one row per exercise per day; rows for the same exercise on the
+same day add sets. load must be a final number or text. track names the series a lift is charted under. A CSV plan gets the
+classic weekly check-in (bodyweight, sleep, appetite, motivation, notes), bar speed and trap notes on tracked lifts, and charts
+and comparisons for sets, volume, each track and the check-in.
 Template:
 ${CSV_TEMPLATE}`;
 
@@ -119,6 +134,8 @@ export function createMcpServer({uid, data, now}) {
       id = id || programId(name, start);
     }
     if (!id) return failure('Give the program id.');
+    const outdated = strictPlanErrors(doc);
+    if (outdated.length) return failure('Not saved. Problems:\n' + outdated.join('\n'));
     const programs = await data.programs(uid);
     const problems = validateProgram(id, doc).concat(validateProgram(id, doc).length ? [] : overlapErrors(id, doc, blockSpans(programs)));
     if (problems.length) return failure('Not saved. Problems:\n' + problems.join('\n'));
@@ -154,6 +171,9 @@ export function createMcpServer({uid, data, now}) {
   }, async ({version_id}) => {
     const v = await data.version(uid, version_id);
     if (!v) return failure(`No version "${version_id}".`);
+    const outdated = strictPlanErrors(v.program);
+    if (outdated.length) return failure('Not restored. This version uses the old format, which the tracker no longer reads:\n' + outdated.join('\n')
+      + '\nTo bring it back, write it with final numbers and save it with save_program.');
     const programs = await data.programs(uid);
     const problems = validateProgram(v.programId, v.program).concat(overlapErrors(v.programId, v.program, blockSpans(programs)));
     if (problems.length) return failure('Not restored. Problems:\n' + problems.join('\n'));
