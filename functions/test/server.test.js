@@ -48,7 +48,13 @@ const fakeData = {
   sessions: async () => ({'w1-mon': {sets: {'bench-top': {0: {w: '105', r: '4', done: true}}}}, 'w2-mon': {notes: 'ok'},
     'next-block-20261221~w1-mon': {sets: {bench: {0: {w: '90', r: '5', done: true}}}}, ...copiedSessions}),
   weeks: async () => ({w1: {bw: '106.5'}, 'next-block-20261221~w1': {bw: '105'}}),
+  profile: async () => structuredClone(profileStore),
+  async saveProfile(uid, fragment) {
+    for (const [k, v] of Object.entries(fragment)) profileStore[k] = k === 'maxes' && v ? {...profileStore.maxes, ...v} : v;
+  },
 };
+// The lifter profile, merged like Firestore's set with merge.
+let profileStore = {goals: 'Total 500'};
 
 // HLM logs the app has copied to hlm~ IDs; empty until a test adds some.
 let copiedSessions = {};
@@ -186,7 +192,7 @@ test('tools: list_blocks, get_program, get_logs', async () => {
   const {access_token} = await (await exchange(id, await codeFor(id))).json();
   const client = await mcpClient(access_token);
   const names = (await client.listTools()).tools.map(t => t.name).sort();
-  assert.deepEqual(names, ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_program']);
+  assert.deepEqual([...names].sort(), ['delete_program', 'get_logs', 'get_program', 'list_blocks', 'list_program_versions', 'program_format', 'restore_program_version', 'save_profile', 'save_program', 'get_profile'].sort());
 
   const blocks = JSON.parse((await call(client, 'list_blocks')).body);
   assert.deepEqual(blocks.blocks.map(b => b.id), ['hlm', 'next-block-20261221']);
@@ -220,7 +226,7 @@ test('access tokens expire; refresh rotates and old refresh tokens fail', async 
   assert.equal(refreshed.status, 200);
   const second = await refreshed.json();
   const client = await mcpClient(second.access_token);
-  assert.equal((await client.listTools()).tools.length, 8);
+  assert.equal((await client.listTools()).tools.length, 10);
   await client.close();
   const reused = await postForm('/token', {grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id: id});
   assert.equal(reused.status, 400);
@@ -404,5 +410,27 @@ test('restore_program_version refuses a version in the old format and leaves the
   assert.match(r.body, /old format/);
   assert.equal(programStore['legacy-block'].name, 'Legacy now');
   delete programStore['legacy-block']; delete history['legacy-block~1'];
+  await client.close();
+});
+
+test('get_profile returns the stored profile; save_profile merges a fragment, nested maxes included', async () => {
+  const client = await connected();
+  assert.deepEqual(JSON.parse((await call(client, 'get_profile')).body), {goals: 'Total 500'});
+  await call(client, 'save_profile', {profile: {maxes: {squat: 185}, heightCm: 178}});
+  const r = JSON.parse((await call(client, 'save_profile', {profile: {maxes: {bench: 125}, goals: null}})).body);
+  assert.deepEqual(r.saved, ['maxes', 'goals']);
+  assert.deepEqual(r.profile, {goals: null, maxes: {squat: 185, bench: 125}, heightCm: 178});
+  profileStore = {goals: 'Total 500'};
+  await client.close();
+});
+
+test('save_profile refuses unknown fields and bad values, naming them, and saves nothing', async () => {
+  const client = await connected();
+  const r = await call(client, 'save_profile', {profile: {heightCm: 30, maxes: {ohp: 80, squat: -1}, shoe: 'Adidas', birthDate: '30/06/1995'}});
+  assert.equal(r.isError, true);
+  for (const reason of ['heightCm must be a number from 100 to 250', 'maxes.ohp: must be one of squat, bench, deadlift',
+    'maxes.squat must be a number of kg above 0', 'shoe is not a profile field', 'birthDate must be a date like 1995-06-30'])
+    assert.ok(r.body.includes(reason), reason + ' in ' + r.body);
+  assert.deepEqual(profileStore, {goals: 'Total 500'});
   await client.close();
 });

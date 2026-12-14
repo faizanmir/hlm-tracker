@@ -1,7 +1,7 @@
 // MCP tools over one user's tracker data. data is the interface in firestore.js (or a fake in tests).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, overlapErrors, PLAN_TEMPLATE} from './program.js';
+import {HLM_SPAN, blockSpans, validateProgram, strictPlanErrors, isoDate, overlapErrors, PLAN_TEMPLATE, profileErrors} from './program.js';
 
 const text = value => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}]});
 const failure = message => ({isError: true, content: [{type: 'text', text: message}]});
@@ -159,6 +159,27 @@ export function createMcpServer({uid, data, now}) {
     if (problems.length) return failure('Not restored. Problems:\n' + problems.join('\n'));
     const r = await data.saveProgram(uid, v.programId, v.program, now());
     return text({restored: v.programId, fromVersion: version_id, previousVersion: r.versionId});
+  });
+
+  server.registerTool('get_profile', {
+    title: 'Get the lifter profile',
+    description: 'Returns the lifter\'s profile: weight class, height, date of birth, years training, current maxes (kg, for reference: '
+      + 'plans carry their own loads), goals and notes such as injuries and meet dates. Read it before writing a plan.',
+    annotations: {readOnlyHint: true},
+  }, async () => text(await data.profile(uid)));
+
+  server.registerTool('save_profile', {
+    title: 'Update the lifter profile',
+    description: 'Updates the lifter\'s profile. Give only the fields to change; the others are kept, and null clears a field. '
+      + 'Fields: weightClass (text), heightCm (100-250), birthDate (YYYY-MM-DD), trainingYears (0-80), '
+      + 'maxes {squat, bench, deadlift} in kg, goals (text), notes (text). The lifter sees the change in the app.',
+    inputSchema: {profile: z.record(z.string(), z.any()).describe('The fields to change, e.g. {"maxes": {"squat": 185}}')},
+    annotations: {destructiveHint: false, idempotentHint: true},
+  }, async ({profile}) => {
+    const problems = profileErrors(profile);
+    if (problems.length) return failure('Not saved. Problems:\n' + problems.join('\n'));
+    await data.saveProfile(uid, profile);
+    return text({saved: Object.keys(profile), profile: await data.profile(uid)});
   });
 
   return server;

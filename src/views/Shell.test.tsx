@@ -85,3 +85,30 @@ test('the day strip shows dates, rest days, progress and today; a day can be pic
   await userEvent.click(document.getElementById('dy-3')!);
   expect(n.onDay).toHaveBeenCalledWith(3);
 });
+
+test('signed in, the header has a profile button showing the Google photo; tapping it opens the profile', async () => {
+  const onOpen = vi.fn();
+  render(<Shell title="T" sub="" sync="" picker={null} nav={null}
+    account={{account: {name: 'Sam Lifter', email: 'sam@example.com', photo: 'https://example.com/p.jpg'}, open: false, onOpen}}><p /></Shell>);
+  const btn = screen.getByRole('button', {name: 'Profile'});
+  expect(btn.getAttribute('aria-pressed')).toBe('false');
+  expect(btn.querySelector('img')?.getAttribute('src')).toBe('https://example.com/p.jpg');
+  expect(btn.querySelector('img')?.getAttribute('referrerpolicy')).toBe('no-referrer');
+  await userEvent.click(btn);
+  expect(onOpen).toHaveBeenCalled();
+});
+
+test('without a photo the profile button shows the first letter of the name; signed out there is no button', () => {
+  render(<Shell title="T" sub="" sync="" picker={null} nav={null}
+    account={{account: {name: 'sam', email: 'sam@example.com', photo: null}, open: true, onOpen: vi.fn()}}><p /></Shell>);
+  expect(screen.getByRole('button', {name: 'Profile'}).textContent).toBe('S');
+  cleanup();
+  shell(null);
+  expect(screen.queryByRole('button', {name: 'Profile'})).toBeNull();
+});
+
+test('on the profile the week and day strips are hidden', () => {
+  shell(nav({tab: 'profile'}));
+  expect(document.getElementById('weeks')!.hidden).toBe(true);
+  expect(document.getElementById('days')!.hidden).toBe(true);
+});

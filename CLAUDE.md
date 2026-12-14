@@ -27,7 +27,7 @@ Decisions already made by the user — do not reopen them:
 | `index.html` | CSS, and the header markup shown until the app's first render replaces `#root`. Vite's entry: it loads `src/main.js`. |
 | `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (plan upload, JSON backup import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
 | `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals), `upload` (JSON plan upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `views` (the plan's charts and Compare rows), `weeklog` (main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
-| `src/views/` | React views: `Shell` (header, tabs, week and day strips), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
+| `src/views/` | React views: `Shell` (header with the profile button, tabs, week and day strips), `Profile` (Google account, lifter details, maxes, goals, notes), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
 | `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
 | `program.js` | Pure program model shared with the MCP server: `validateProgram`, `strictPlanErrors`, `parsePlanJSON` (plan upload), overlap check, `PLAN_TEMPLATE` (example plan). No DOM, no Firebase. |
 | `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |
@@ -58,6 +58,9 @@ Decisions already made by the user — do not reopen them:
   users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those plans
   users/{uid}/program_history/{programId}~{savedAt}   replaced versions {programId, savedAt, program}
   users/{uid}/settings/migration     { hlmLogs: true } once the HLM logs are copied to hlm~ IDs
+  users/{uid}/settings/profile       { weightClass, heightCm, birthDate, trainingYears, maxes: {squat, bench, deadlift}, goals, notes }
+                                     // the lifter's profile (format and checks: profileErrors in program.js); display only,
+                                     // edited in the app (photo button in the header) and through MCP get_profile / save_profile
   ```
   Every view reads the selected block through `B`, built by `planBlock()` from a version 2 plan only.
   A plan's loads are final numbers or text. The plan's `views` choose the Week log charts and Compare rows; a plan

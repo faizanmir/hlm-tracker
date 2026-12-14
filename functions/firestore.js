@@ -36,6 +36,12 @@ export function trackerData(db) {
     programs: uid => all(uid, 'programs'),
     sessions: uid => all(uid, 'sessions'),
     weeks: uid => all(uid, 'weeks'),
+    // The lifter's profile at settings/profile, the document the app edits; {} when there is none yet.
+    async profile(uid) { const s = await user(uid).collection('settings').doc('profile').get(); return s.exists ? clean(s.data()) : {}; },
+    // Merges a profile fragment: fields not in it are kept, nested maxes included.
+    saveProfile(uid, fragment) {
+      return user(uid).collection('settings').doc('profile').set({...fragment, updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+    },
     // Writes a program; the version it replaces is first copied to program_history, in the same transaction.
     saveProgram(uid, id, program, savedAt) {
       const ref = user(uid).collection('programs').doc(id);

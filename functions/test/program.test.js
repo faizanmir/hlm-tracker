@@ -1,7 +1,7 @@
 // The shared plan model: version 2 validation, load resolution and the version 1 upgrade.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateProgram, validatePlanV2, strictPlanErrors, parsePlanJSON, PLAN_TEMPLATE} from '../program.js';
+import {validateProgram, validatePlanV2, strictPlanErrors, parsePlanJSON, PLAN_TEMPLATE, profileErrors} from '../program.js';
 
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
@@ -109,4 +109,17 @@ test('parsePlanJSON reads one plan object and says why it cannot', () => {
   assert.match(parsePlanJSON('week,day').errors[0], /^The file is not valid JSON: /);
   assert.deepEqual(parsePlanJSON('[1, 2]').errors, ['The file must hold one plan object, like the template.']);
   assert.deepEqual(parsePlanJSON('').program, undefined);
+});
+
+test('a full profile is valid, null clears any field, and an empty fragment is fine', () => {
+  assert.deepEqual(profileErrors({weightClass: '83 kg', heightCm: 178, birthDate: '1995-06-30', trainingYears: 6,
+    maxes: {squat: 182.5, bench: 120, deadlift: null}, goals: 'Total 500', notes: 'Left trap'}), []);
+  assert.deepEqual(profileErrors({heightCm: null, maxes: null, goals: null}), []);
+  assert.deepEqual(profileErrors({}), []);
+});
+
+test('profile values of the wrong kind are rejected, naming the field', () => {
+  assert.deepEqual(profileErrors([]), ['the profile must be an object']);
+  assert.deepEqual(profileErrors({trainingYears: '6', weightClass: 'x'.repeat(41), maxes: 180}), [
+    'trainingYears must be a number from 0 to 80', 'weightClass must be text of at most 40 characters', 'maxes must be an object like {squat: 180}']);
 });

@@ -2,7 +2,7 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,HLM_SPAN} from "../program.js";
+import {dstr,isObj,parseDate,validateProgram,PLAN_TEMPLATE,HLM_SPAN,profileErrors} from "../program.js";
 import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
@@ -11,7 +11,7 @@ import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,auto
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView} from "./views/mount";
+import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView,profileView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 // The clock: the only place the app reads the current date.
@@ -103,7 +103,7 @@ function initStore(){
   fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
-    S.user=u?{email:u.email,name:u.displayName}:null;uid=u?u.uid:null;
+    S.user=u?{email:u.email,name:u.displayName||'',photo:u.photoURL||null}:null;uid=u?u.uid:null;
     hlmLogsChecked=false;
     if(u)store.start(firestoreRemote(fs,u.uid));else{store.stop();setSync('Signed out')}
     S.authReady=true;render();
@@ -111,7 +111,7 @@ function initStore(){
 }
 async function signIn(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){setSync('Sign-in failed – '+(e.code||'error'));console.warn(e)}}
 async function exportJSON(){
-  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:D.settings,sessions:D.sessions,weeks:D.weeks,programs:D.programs};
+  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:D.settings,profile:D.profile,sessions:D.sessions,weeks:D.weeks,programs:D.programs};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.download='hlm-tracker-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
@@ -119,6 +119,7 @@ async function importJSON(file){
   try{const x=JSON.parse(await file.text());if(x.app!=='hlm-tracker')throw new Error('Not an HLM tracker export');
     const b=writeBatch(fs);
     if(x.settings)b.set(doc(fs,'users',uid,'settings','main'),{s:+x.settings.s,b:+x.settings.b,d:+x.settings.d,updatedAt:serverTimestamp()});
+    if(x.profile&&!profileErrors(x.profile).length)b.set(doc(fs,'users',uid,'settings','profile'),Object.assign(clean(x.profile),{updatedAt:serverTimestamp()}),{merge:true});
     for(const col of ['sessions','weeks','programs'])for(const [id,v] of Object.entries(x[col]||{}))b.set(doc(fs,'users',uid,col,id),Object.assign(clean(v),{updatedAt:serverTimestamp()}));
     setSync('Importing…');await b.commit();setSync('Imported');
   }catch(e){setSync('Import failed – '+e.message);console.warn(e)}
@@ -165,6 +166,16 @@ const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.emai
 const blockProps=()=>({block:B,logs:logs(),currentWeek:TODAY.w,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),
   actions:blockActions,uploadActions,dataActions});
 const page=pageRoot(document.getElementById('root'));
+// The profile opens from the header and closes back to the tab the lifter came from. It is not remembered across loads.
+const profileActions={
+  set:frag=>{store.patch('settings','profile',frag);requestRender()},
+  commit:()=>requestRender(),
+  close:()=>{S.view.tab=S.view.back||'train';render();window.scrollTo(0,0)},
+  signOut:()=>signOut(auth),
+};
+const accountHeader=()=>({account:{name:S.user.name,email:S.user.email,photo:S.user.photo},open:S.view.tab==='profile',
+  onOpen:()=>{if(S.view.tab==='profile')return profileActions.close();S.view.back=S.view.tab;S.view.tab='profile';render();window.scrollTo(0,0)}});
+const profileContent=()=>profileView({account:{name:S.user.name,email:S.user.email,photo:S.user.photo},profile:D.profile,actions:profileActions});
 const navActions={
   onTab:t=>{S.view.tab=t;persistView();render();window.scrollTo(0,0)},
   onWeek:w=>{S.view.week=w;render()},
@@ -176,8 +187,9 @@ const pickActions=id=>{S.view.block=id;render();window.scrollTo(0,0)};
 function render(){
   const v=S.view,base={title:'Training tracker',sub:'',sync:S.sync,picker:null,nav:null};
   if(!CONFIGURED||!S.user){page.show(shellView(base,gateView({configured:!!CONFIGURED,authReady:S.authReady,onSignIn:signIn})));return}
+  base.account=accountHeader();
   const {list}=allBlocks();
-  if(!list.length){page.show(shellView(base,emptyView(emptyProps())));return}
+  if(!list.length){page.show(shellView(base,v.tab==='profile'?profileContent():emptyView(emptyProps())));return}
   applyBlock(pickBlock(list));
   const header={...base,title:B.name,sub:`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`,
     picker:list.length<2?null:{blocks:list,selected:B.id,onPick:pickActions},
@@ -185,6 +197,7 @@ function render(){
   page.show(shellView(header,content(v)));
 }
 function content(v){
+  if(v.tab==='profile')return profileContent();
   if(v.tab==='block')return blockView(blockProps());
   if(v.tab==='rules')return rulesView(B);
   if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,checkin:getWeek(v.week),actions:weekLogActions});
@@ -201,7 +214,7 @@ async function saveUpload(){
   render()}
 function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 // ---------- Events ----------
-function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
+function persistView(){if(S.view.tab==='profile')return;try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
 
 initStore();
 })();

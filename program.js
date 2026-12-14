@@ -245,6 +245,31 @@ export function validatePlanV2(id,p){
   return e}
 
 
+// ---------- Lifter profile ----------
+// users/{uid}/settings/profile: who the lifter is, for display and for Claude to read. The app works nothing out from it.
+// {weightClass?: text, heightCm?: number, birthDate?: "YYYY-MM-DD", trainingYears?: number,
+//  maxes?: {squat?, bench?, deadlift?: kg or null}, goals?: text, notes?: text}
+// Any field may be null, which clears it.
+export const PROFILE_LIFTS=['squat','bench','deadlift'];
+const PROFILE_TEXT={weightClass:40,goals:4000,notes:4000};
+// Problems with a profile fragment, each naming its field. An empty list means it can be saved.
+export function profileErrors(p){
+  if(!isObj(p))return ['the profile must be an object'];
+  const e=[];
+  for(const [k,v] of Object.entries(p)){
+    if(v===null)continue;
+    if(k in PROFILE_TEXT){if(typeof v!=='string'||v.length>PROFILE_TEXT[k])e.push(`${k} must be text of at most ${PROFILE_TEXT[k]} characters`)}
+    else if(k==='heightCm'){if(typeof v!=='number'||!(v>=100&&v<=250))e.push('heightCm must be a number from 100 to 250')}
+    else if(k==='trainingYears'){if(typeof v!=='number'||!(v>=0&&v<=80))e.push('trainingYears must be a number from 0 to 80')}
+    else if(k==='birthDate'){if(!parseDate(v))e.push('birthDate must be a date like 1995-06-30')}
+    else if(k==='maxes'){
+      if(!isObj(v)){e.push('maxes must be an object like {squat: 180}');continue}
+      for(const [l,x] of Object.entries(v)){
+        if(!PROFILE_LIFTS.includes(l))e.push(`maxes.${l}: must be one of ${PROFILE_LIFTS.join(', ')}`);
+        else if(x!==null&&(typeof x!=='number'||!(x>0&&x<1000)))e.push(`maxes.${l} must be a number of kg above 0 and below 1000, or null`)}}
+    else e.push(`${k} is not a profile field`)}
+  return e}
+
 // Every block's dates, built-in HLM first, then valid programs. Input: {programId: programDoc}.
 export function blockSpans(programs){
   const list=[];

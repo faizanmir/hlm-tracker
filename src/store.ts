@@ -3,7 +3,7 @@
 // Edits apply locally at once. Each document's edits are debounced (500 ms) and written with only the changed fields,
 // so two devices editing different sets of the same day don't overwrite each other. While a document has an unsent
 // edit, snapshots of it are ignored, so a slow round-trip never undoes typing.
-import type {OneRepMaxes} from '../program.js';
+import type {OneRepMaxes, Profile} from '../program.js';
 import {merge} from './model/logs';
 
 export type Collection = 'sessions' | 'weeks' | 'settings' | 'programs';
@@ -36,6 +36,8 @@ export interface StoreData {
   settings: OneRepMaxes;
   /** settings/migration: {hlmLogs: true} once the HLM logs are copied to hlm~ IDs. */
   migration: Record<string, unknown>;
+  /** settings/profile: the lifter's profile. */
+  profile: Profile;
 }
 
 export const DEBOUNCE_MS = 500;
@@ -46,7 +48,7 @@ export function oneRepMaxes(d: Record<string, unknown>): OneRepMaxes {
   return {s: v(d.s), b: v(d.b), d: v(d.d)};
 }
 
-const emptyData = (): StoreData => ({sessions: {}, weeks: {}, programs: {}, settings: oneRepMaxes({}), migration: {}});
+const emptyData = (): StoreData => ({sessions: {}, weeks: {}, programs: {}, settings: oneRepMaxes({}), migration: {}, profile: {}});
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 /** A document as the app keeps it: without updatedAt, and with Firestore values reduced to JSON. */
 const clean = (d: Record<string, unknown>) => {
@@ -104,6 +106,7 @@ export function createStore({timers, isOnline, warn = () => {}}: StoreDeps) {
       if (col === 'settings') {
         if (ch.id === 'main') data.settings = oneRepMaxes(d);
         else if (ch.id === 'migration') data.migration = d;
+        else if (ch.id === 'profile') data.profile = d as Profile;
       } else data[col][ch.id] = d;
     }
     if (!fromCache && idle()) setStatus('Synced');
@@ -143,9 +146,10 @@ export function createStore({timers, isOnline, warn = () => {}}: StoreDeps) {
 
     /** Applies a fragment locally and queues a merge-write of only that fragment. Signed out, it stays local. */
     patch(col: Collection, id: string, fragment: Record<string, unknown>) {
-      const target = col === 'settings'
-        ? (data.settings as unknown as Record<string, unknown>)
-        : (data[col][id] = data[col][id] || {});
+      const target = col !== 'settings' ? (data[col][id] = data[col][id] || {})
+        : id === 'profile' ? (data.profile as Record<string, unknown>)
+          : id === 'migration' ? data.migration
+            : (data.settings as unknown as Record<string, unknown>);
       merge(target, copy(fragment));
       if (!remote) return;
       const key = col + '/' + id;

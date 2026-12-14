@@ -114,3 +114,17 @@ export const REF_ID: RegExp;
 export const LOG_KEY: Record<SetField, LogKey>;
 export function validatePlanV2(id: string, p: unknown): string[];
 export function blockSpans(programs: Record<string, unknown>): BlockSpan[];
+
+/** The lifter's profile at users/{uid}/settings/profile. Any field may be null, which clears it. */
+export interface Profile {
+  weightClass?: string | null;
+  heightCm?: number | null;
+  birthDate?: string | null;
+  trainingYears?: number | null;
+  maxes?: { squat?: number | null; bench?: number | null; deadlift?: number | null } | null;
+  goals?: string | null;
+  notes?: string | null;
+}
+export const PROFILE_LIFTS: ('squat' | 'bench' | 'deadlift')[];
+/** Problems with a profile fragment, each naming its field; empty when it can be saved. */
+export function profileErrors(p: unknown): string[];

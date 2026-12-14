@@ -6,8 +6,10 @@ import type {Block} from '../model/block';
 import {DAY_NAMES, dateOf} from '../model/dates';
 import type {Logs} from '../model/logs';
 import {dayProgress} from '../model/stats';
+import type {Account} from './Profile';
+import {Avatar} from './Profile';
 
-export type Tab = 'train' | 'week' | 'compare' | 'block' | 'rules';
+export type Tab = 'train' | 'week' | 'compare' | 'block' | 'rules' | 'profile';
 const TABS: [Tab, string][] = [['train', 'Train'], ['week', 'Week log'], ['compare', 'Compare'], ['block', 'Block'], ['rules', 'Rules']];
 
 export interface ShellProps {
@@ -18,6 +20,8 @@ export interface ShellProps {
   picker: {blocks: Pick<Block, 'id' | 'name' | 'start'>[]; selected: string; onPick(id: string): void} | null;
   /** The tabs and strips, absent on the sign-in screen and while there is no plan. */
   nav: NavProps | null;
+  /** The signed-in account: a button that opens the profile. Absent on the sign-in screen. */
+  account?: {account: Account; open: boolean; onOpen(): void} | null;
   children: ReactNode;
 }
 export interface NavProps {
@@ -32,14 +36,16 @@ export interface NavProps {
   onDay(d: number): void;
 }
 
-export function Shell({title, sub, sync, picker, nav, children}: ShellProps) {
+export function Shell({title, sub, sync, picker, nav, account, children}: ShellProps) {
   return <>
     <header><div className="wrap">
       <div className="top"><h1>{title}<small id="sub">{sub}</small></h1>
         {picker && <select id="bpick" aria-label="Block" style={{width: 'auto'}} value={picker.selected} onChange={e => picker.onPick(e.target.value)}>
           {picker.blocks.map(b => <option value={b.id} key={b.id}>{b.name} · {dstr(b.start)}</option>)}
         </select>}
-        <span className="sync" id="sync">{sync}</span></div>
+        <span className="sync" id="sync">{sync}</span>
+        {account && <button className="me" id="profile-btn" aria-label="Profile" aria-pressed={account.open} onClick={account.onOpen}>
+          <Avatar account={account.account} size={32} /></button>}</div>
       <div className="tabs" role="group" aria-label="View" hidden={!nav}>
         {TABS.map(([id, label]) => <button id={'t-' + id} key={id} aria-pressed={nav ? nav.tab === id : undefined} onClick={() => nav?.onTab(id)}>{label}</button>)}
       </div>
@@ -51,7 +57,7 @@ export function Shell({title, sub, sync, picker, nav, children}: ShellProps) {
 
 function Strips({block, logs, tab, week, day, today, onWeek, onDay}: NavProps) {
   const strip = useRef<HTMLDivElement>(null);
-  const weeksHidden = tab === 'block' || tab === 'rules' || tab === 'compare';
+  const weeksHidden = tab === 'block' || tab === 'rules' || tab === 'compare' || tab === 'profile';
   // Keep the selected week in the middle of the strip.
   useLayoutEffect(() => {
     const st = strip.current, cur = st?.querySelector<HTMLElement>('#wk-' + week);

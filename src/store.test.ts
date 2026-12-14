@@ -96,6 +96,13 @@ describe('edits while signed in', () => {
     expect(store.data.settings).toEqual({s: null, b: 125, d: null});
   });
 
+  test('profile edits merge into the profile and are written as fragments, leaving the 1RM inputs alone', () => {
+    store.patch('settings', 'profile', {maxes: {squat: 180}});
+    store.patch('settings', 'profile', {maxes: {bench: 120}, goals: 'Total 500'});
+    expect(store.data.profile).toEqual({maxes: {squat: 180, bench: 120}, goals: 'Total 500'});
+    expect(store.data.settings).toEqual({s: null, b: null, d: null});
+  });
+
   test('a snapshot of a document with an unsent edit is ignored; once sent, snapshots apply again', async () => {
     store.patch('sessions', 's', {notes: 'typing'});
     r.emit('sessions', [{type: 'modified', id: 's', data: {notes: 'stale'}}]);
@@ -129,6 +136,11 @@ describe('snapshots', () => {
     r.emit('settings', [{type: 'added', id: 'main', data: {s: 150, b: '0', d: 'x'}}, {type: 'added', id: 'migration', data: {hlmLogs: true}}]);
     expect(store.data.settings).toEqual({s: 150, b: null, d: null});
     expect(store.data.migration).toEqual({hlmLogs: true});
+  });
+
+  test('settings/profile becomes the profile, without updatedAt', () => {
+    r.emit('settings', [{type: 'added', id: 'profile', data: {heightCm: 178, updatedAt: 'x'}}]);
+    expect(store.data.profile).toEqual({heightCm: 178});
   });
 
   test('a removed settings document keeps the values already loaded', () => {
@@ -235,7 +247,7 @@ describe('sign-out and switching users', () => {
     expect(r.writes.map(w => w.fragment)).toEqual([{notes: 'last words'}]);
     expect(t.pending()).toEqual([]);
     expect(r.listening()).toEqual([]);
-    expect(store.data).toEqual({sessions: {}, weeks: {}, programs: {}, settings: {s: null, b: null, d: null}, migration: {}});
+    expect(store.data).toEqual({sessions: {}, weeks: {}, programs: {}, settings: {s: null, b: null, d: null}, migration: {}, profile: {}});
     expect(store.loaded).toBe(false);
   });
 
