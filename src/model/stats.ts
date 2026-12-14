@@ -1,5 +1,6 @@
 // What the views derive from a block and its logs: progress, best sets, last week's entry, weekly totals.
-import {LOG_KEY} from '../../program.js';
+import {estimateMax, LOG_KEY} from '../../program.js';
+import {planItems} from './block';
 import type {Block, BlockItem} from './block';
 import {parseTime} from './format';
 import type {Logs, SetLog, Session} from './logs';
@@ -111,4 +112,38 @@ export function weekStats(block: Block, logs: Logs, w: number): WeekStats {
   }
   return {total: t, done: d, pct: t ? Math.round((d / t) * 100) : 0, vol: Math.round(vol), dist: +dist.toFixed(2),
     mins: Math.round(secs / 60), top, ck};
+}
+
+export interface MaxEstimate {
+  /** The track name of the estimated exercise, else the reference value's name. */
+  label: string;
+  /** Heaviest ticked set over the estimate weeks, or null. */
+  best: BestSet | null;
+  /** Estimated max from that set's load and RPE, or null without an RPE. */
+  estimate: number | null;
+  /** Estimate minus the current reference value, or null when either is missing. */
+  change: number | null;
+}
+
+/**
+ * The max estimate card: for each reference value that some item estimates, the heaviest ticked set across the weeks
+ * holding those items, and the max it implies through the plan's RPE table. null when the plan estimates nothing.
+ */
+export function maxEstimates(block: Block, logs: Logs): {weeks: number[]; rows: MaxEstimate[]} | null {
+  const plan = block.plan, refs = plan.refs || {};
+  const est = planItems(plan).filter(x => x.it.estimate);
+  if (!est.length) return null;
+  const weeks = [...new Set(est.map(x => x.w))].sort((a, b) => a - b);
+  const rows = Object.keys(refs).filter(r => est.some(x => x.it.estimate === r)).map(ref => {
+    let best: BestSet | null = null;
+    for (const w of weeks) {
+      const x = bestFor(block, logs, w, e => e.estimate === ref);
+      if (x && (!best || x.w > best.w)) best = x;
+    }
+    const estimate = best && best.rpe !== '' ? estimateMax(best.w, best.rpe, plan) : null;
+    const v = refs[ref].value;
+    return {label: est.find(x => x.it.estimate === ref)!.it.track || refs[ref].name, best, estimate,
+      change: estimate != null && typeof v === 'number' ? estimate - v : null};
+  });
+  return {weeks, rows};
 }

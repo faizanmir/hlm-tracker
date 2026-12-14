@@ -25,3 +25,8 @@ export function fmtTime(seconds: number): string {
 export function scaleRange(c: {min?: number; max?: number}): [number, number] {
   return [c.min ?? 1, c.max ?? 5];
 }
+
+/** A logged set as "100 × 5 @ 8", without the RPE when none was logged; "–" when there is no set. */
+export function fmtSet(b: {w: number; r: number | ''; rpe: number | ''} | null): string {
+  return b ? `${fmt(b.w)} × ${b.r}${b.rpe !== '' ? ' @ ' + b.rpe : ''}` : '–';
+}

@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest';
-import {nextFreeMonday, phaseLabel, pickBlock, planBlock, seriesTarget, trackSeries} from './block';
+import {nextFreeMonday, phaseLabel, pickBlock, planBlock, planItems, seriesTarget, trackSeries} from './block';
 import type {Block, TrainDay} from './block';
 import {testPlan} from './test-plan';
 
@@ -117,4 +117,8 @@ describe('seriesTarget', () => {
 test('phaseLabel shows the phase number when there is one', () => {
   expect(phaseLabel({n: 2, label: 'Intensity'})).toBe('Phase 2 Intensity');
   expect(phaseLabel({label: 'Deload'})).toBe('Deload');
+});
+
+test('planItems lists every training-day exercise with its week, in plan order', () => {
+  expect(planItems(testPlan()).map(x => `${x.w}:${x.it.id}`)).toEqual(['1:bench', '1:row', '1:dips', '1:run', '2:bench-single']);
 });

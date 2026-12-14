@@ -4,6 +4,10 @@ import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import type {Root} from 'react-dom/client';
 import type {Block} from '../model/block';
+import {BlockTab} from './BlockTab';
+import type {BlockTabProps} from './BlockTab';
+import {EmptyState} from './EmptyState';
+import type {EmptyStateProps} from './EmptyState';
 import {Rules} from './Rules';
 
 export interface SharedView {
@@ -34,3 +38,6 @@ export function sharedView(el: HTMLElement): SharedView {
 }
 
 export const rulesView = (block: Block) => <Rules blockName={block.name} sections={block.plan.sections || []} />;
+
+export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;
+export const emptyView = (props: EmptyStateProps) => <EmptyState {...props} />;

@@ -3,7 +3,7 @@ import {planBlock} from './block';
 import type {TrainDay} from './block';
 import {logsOf} from './logs';
 import type {Session, WeekLog} from './logs';
-import {bestFor, bestSet, dayProgress, prevEntry, weekProgress, weekStats} from './stats';
+import {bestFor, bestSet, dayProgress, maxEstimates, prevEntry, weekProgress, weekStats} from './stats';
 import {testPlan} from './test-plan';
 
 const b = planBlock('t', testPlan(), 'plan');
@@ -100,5 +100,30 @@ describe('weekStats', () => {
   test('percent done is rounded', () => {
     const l = logs({'t~w1-mon': {sets: {bench: {'0': ticked('75', '5')}}}});
     expect(weekStats(b, l, 1).pct).toBe(20);
+  });
+});
+
+describe('maxEstimates', () => {
+  test('null when no item estimates a reference value', () => {
+    const plan = testPlan();
+    delete (plan.days['w2-mon'] as {items: {estimate?: string}[]}).items[0].estimate;
+    expect(maxEstimates(planBlock('t', plan, 'plan'), logs())).toBeNull();
+  });
+  test('without logs: the estimate weeks, the track name, and no numbers', () => {
+    expect(maxEstimates(b, logs())).toEqual({weeks: [2], rows: [{label: 'Bench', best: null, estimate: null, change: null}]});
+  });
+  test('the heaviest ticked single, its estimated max and the change from the reference value', () => {
+    const m = maxEstimates(b, logs({'t~w2-mon': {sets: {'bench-single': {'0': ticked('95', '1', '9')}}}}));
+    expect(m?.rows[0]).toMatchObject({best: {w: 95, r: 1, rpe: 9}, estimate: 100, change: 0});
+  });
+  test('a single without RPE has no estimate', () => {
+    const m = maxEstimates(b, logs({'t~w2-mon': {sets: {'bench-single': {'0': ticked('95', '1')}}}}));
+    expect(m?.rows[0]).toMatchObject({best: {w: 95}, estimate: null, change: null});
+  });
+  test('no change when the reference value is empty', () => {
+    const plan = testPlan();
+    plan.refs!.bench.value = null;
+    const m = maxEstimates(planBlock('t', plan, 'plan'), logs({'t~w2-mon': {sets: {'bench-single': {'0': ticked('95', '1', '8.5')}}}}));
+    expect(m?.rows[0]).toMatchObject({estimate: 102.5, change: null});
   });
 });

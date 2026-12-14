@@ -1,6 +1,6 @@
 // A block is one dated plan, in the shape every view reads. It holds no data of its own beyond the plan.
 import {DEFAULT_FIELDS, LOG_KEY, PHASES, parseDate, resolveLoad} from '../../program.js';
-import type {CheckinField, ExtraField, Load, LogKey, Phase, Plan, SetField} from '../../program.js';
+import type {CheckinField, ExtraField, Load, LogKey, Phase, Plan, PlanItem, SetField} from '../../program.js';
 import {DAY_IDS, weekDayOf} from './dates';
 
 /** Where the block came from: a version 2 plan, or a version 1 program upgraded on read. */
@@ -149,4 +149,14 @@ export function seriesTarget(block: Block, w: number, name: string): {d: number;
     return {d, load: v.length ? Math.max(...v) : null};
   }
   return null;
+}
+
+/** Every exercise in the plan with its week number, in plan order. */
+export function planItems(plan: Plan): {w: number; it: PlanItem}[] {
+  const out: {w: number; it: PlanItem}[] = [];
+  for (const [k, d] of Object.entries(plan.days)) {
+    const w = +/^w(\d+)/.exec(k)![1];
+    if (d.type === 'train') for (const it of d.items || []) out.push({w, it});
+  }
+  return out;
 }

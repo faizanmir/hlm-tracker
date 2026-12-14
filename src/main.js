@@ -2,16 +2,17 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
+import {MON,dstr,isObj,PHASES,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,
   DEFAULT_FIELDS,LOG_KEY,upgradeV1,estimateMax} from "../program.js";
 import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
-import {fmt,parseTime,fmtTime,scaleRange} from "./model/format";
-import {planBlock,pickBlock as pickBlockIn,nextFreeMonday as nextFreeMondayIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
+import {fmt,parseTime,fmtTime,scaleRange,fmtSet} from "./model/format";
+import {newUpload,checkUpload} from "./model/upload";
+import {planBlock,pickBlock as pickBlockIn,phaseLabel,seriesTarget as seriesTargetIn} from "./model/block";
 import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,extraVal,autoDone} from "./model/logs";
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {sharedView,rulesView} from "./views/mount";
+import {sharedView,rulesView,blockView,emptyView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
 const DAYN=DAY_NAMES,DAYID=DAY_IDS;
@@ -69,7 +70,6 @@ const pickBlock=list=>pickBlockIn(list,S.view.block,today());
 function applyBlock(b){
   const changed=!B||B.id!==b.id;B=b;TODAY=todayIn(b);if(!changed)return;
   if(TODAY.w>=1&&TODAY.w<=b.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else{S.view.week=TODAY.w>b.weeks?b.weeks:1;S.view.day=0}}
-const nextFreeMonday=list=>nextFreeMondayIn(list,today());
 const seriesTarget=(w,name)=>seriesTargetIn(B,w,name);
 
 // ---------- State ----------
@@ -137,7 +137,6 @@ async function importJSON(file){
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
 const logs=()=>logsOf(B,D.sessions,D.weeks);
 const dayProgress=(w,d)=>stats.dayProgress(B,logs(),w,d);
-const weekProgress=w=>stats.weekProgress(B,logs(),w);
 const bestFor=(w,match)=>stats.bestFor(B,logs(),w,match);
 const bestSet=(w,name)=>stats.bestSet(B,logs(),w,name);
 const prevEntry=(w,d,ex,si)=>stats.prevEntry(logs(),w,d,ex,si);
@@ -232,16 +231,29 @@ function renderCompare(){
   for(const f of B.checkin.filter(x=>x.type==='scale'))h+=row(f.label,x=>x.ck[f.id],v=>v+'/'+scaleRange(f)[1]);
   h+=`</tbody></table></div>`;
   return h}
-function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
 
 // ---------- Render ----------
 function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
-// No usable plan: while the first snapshots are on their way, say so; after that, offer the upload and the data tools.
-function renderEmpty(){
-  if(!store.loaded)return `<div class="card"><p class="muted" style="margin:0">Loading your plans…</p></div>`;
-  const {bad}=allBlocks();
-  return `<div class="head"><h2>No plan yet</h2></div>${renderBad(bad)}<div class="card"><p style="margin:0">Upload a program as a CSV below, or ask Claude to create one through the tracker's MCP connector.</p></div>${renderUpload()}${renderData()}`}
-const renderBad=bad=>bad.map(x=>`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`).join('');
+// ---------- React views: props and actions ----------
+const programIds=()=>Object.keys(D.programs);
+function uploadState(){const draft=S.upload||null;
+  return {draft,check:draft?checkUpload(draft,allBlocks().list,programIds()):null,message:S.uploadMsg||null}}
+const uploadActions={
+  chooseFile:f=>f.text().then(text=>{S.upload=newUpload(f.name,text,allBlocks().list,today());S.uploadMsg=null;render()}),
+  setField:(k,v)=>{if(!S.upload)return;S.upload={...S.upload,[k]:v};render()},
+  save:()=>saveUpload(),
+  cancel:()=>{S.upload=null;S.uploadMsg=null;render()},
+  downloadTemplate:()=>downloadText('program-template.csv',CSV_TEMPLATE,'text/csv'),
+};
+const dataActions={exportJSON:()=>exportJSON(),importJSON:f=>importJSON(f),signOut:()=>signOut(auth)};
+const blockActions={
+  goToWeek:w=>{S.view.week=w;S.view.tab='train';S.view.day=TODAY.w===w?TODAY.d:0;persistView();render();window.scrollTo(0,0)},
+  setRef:(id,v)=>setRef(id,v),
+  commitRefs:()=>requestRender(),
+};
+const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions});
+const blockProps=()=>({block:B,logs:logs(),currentWeek:TODAY.w,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),
+  actions:blockActions,uploadActions,dataActions});
 function renderBlockHeader(list){
   const h1=document.querySelector('h1');h1.firstChild.nodeValue=B.name;
   $('sub').textContent=`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`;
@@ -257,7 +269,7 @@ function render(){
   document.querySelector('.tabs').hidden=gated;
   if(gated){$('weeks').hidden=true;$('days').hidden=true;appView.release();$('app').innerHTML=renderGate();return}
   const {list}=allBlocks();
-  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();appView.release();$('app').innerHTML=renderEmpty();return}
+  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();appView.show(emptyView(emptyProps()));return}
   applyBlock(pickBlock(list));renderBlockHeader(list);
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
@@ -269,9 +281,9 @@ function render(){
     dh+=`<button class="${cls}" id="dy-${d}" data-day="${d}" aria-pressed="${v.day===d}"><b>${DAYN[d]}</b><span>${dt.getDate()} ${MON[dt.getMonth()]}</span><i></i></button>`}
     $('days').innerHTML=dh;$('days').hidden=false}else $('days').hidden=true;
   const app=$('app');
-  if(v.tab==='train'||v.tab==='week'||v.tab==='compare'||v.tab==='block'){appView.release();
-    app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):v.tab==='week'?renderWeekLog(v.week):v.tab==='compare'?renderCompare():renderBlock()}
-  else appView.show(rulesView(B));
+  if(v.tab==='block')appView.show(blockView(blockProps()));
+  else if(v.tab==='rules')appView.show(rulesView(B));
+  else{appView.release();app.innerHTML=v.tab==='train'?renderDay(v.week,v.day):v.tab==='week'?renderWeekLog(v.week):renderCompare()}
   const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
 }
 
@@ -359,60 +371,8 @@ function renderWeekLog(w){
     ${B.checkin.filter(c=>c.type==='text').map(text).join('')}</div>`}
   return h;
 }
-// Every exercise in the plan with its week number.
-function planItems(){const out=[];for(const [k,d] of Object.entries(B.plan.days)){const w=+/^w(\d+)/.exec(k)[1];if(d.type==='train')for(const it of d.items)out.push({w,it})}return out}
-
-function renderBlock(){
-  const plan=B.plan,refs=plan.refs||{};
-  const {bad}=allBlocks();
-  let h=`<div class="head"><div class="eyebrow">${esc(B.name)} · starts Mon ${dstr(B.start)} ${B.start.getFullYear()}</div><h2>${B.weeks}-week overview</h2></div>`;
-  h+=renderBad(bad);
-  h+=`<div class="card tbl"><table><thead><tr><th>Wk</th><th>Dates</th><th>Phase</th><th>Scheme</th>${B.series.map(n=>`<th class="num">${esc(n)}</th>`).join('')}<th>Done</th></tr></thead><tbody>`;
-  for(let w=1;w<=B.weeks;w++){const k=B.wk(w),p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
-    const cell=n=>{const lt=seriesTarget(w,n);if(!lt)return '–';const b=bestSet(w,n);return `${lt.load!=null?fmt(lt.load):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
-    h+=`<tr class="${TODAY.w===w?'cur':''}"><td><button class="tick ph-${k.ph}" style="padding:2px 8px" data-goto="${w}" id="go-${w}">W${w}</button></td><td>${dstr(dateOf(w,0))} – ${dstr(dateOf(w,6))}</td><td><span style="color:var(--${k.ph});font-weight:600">${esc(k.n!=null?k.n+' '+k.label:k.label)}</span></td><td>${esc(B.scheme(w))}</td>${B.series.map(n=>`<td class="num">${cell(n)}</td>`).join('')}<td><div class="bar" title="${p.d}/${p.t} sets"><i style="width:${pct}%"></i></div></td></tr>`}
-  h+=`</tbody></table></div>${B.series.length?'<p class="note">Top-set targets, with your heaviest ticked set underneath.</p>':''}`;
-  const refList=Object.entries(refs);
-  if(refList.length){
-    h+=`<div class="card"><h3>Reference values</h3><p class="note" style="margin-bottom:10px">Percentage loads in this plan are calculated from these. Rounded to ${fmt(plan.rounding)} ${B.units}.</p><div class="grid2">
-    ${refList.map(([id,r])=>`<label class="f" for="ref-${esc(id)}">${esc(r.name)} (${B.units})<input type="text" inputmode="decimal" id="ref-${esc(id)}" data-ref="${esc(id)}" value="${r.value==null?'':fmt(r.value)}"></label>`).join('')}
-    </div></div>`}
-  // max estimate
-  const est=planItems().filter(x=>x.it.estimate);
-  if(est.length){const weeks=[...new Set(est.map(x=>x.w))].sort((a,b)=>a-b);
-    h+=`<div class="card"><h3>${weeks.length<=3?'Week '+weeks.join(', ')+' max':'Max'} estimate</h3><table><thead><tr><th>Lift</th><th class="num">Heaviest single</th><th class="num">Est. max</th><th class="num">Change</th></tr></thead><tbody>`;
-    for(const ref of Object.keys(refs).filter(r=>est.some(x=>x.it.estimate===r))){
-      let b=null;for(const w of weeks){const x=bestFor(w,e=>e.estimate===ref);if(x&&(!b||x.w>b.w))b=x}
-      const e=b&&b.rpe!==''?estimateMax(b.w,b.rpe,plan):null,v=refs[ref].value,ch=e!=null&&typeof v==='number'?e-v:null;
-      h+=`<tr><td>${esc(est.find(x=>x.it.estimate===ref).it.track||refs[ref].name)}</td><td class="num">${fmtSet(b)}</td><td class="num">${e?fmt(e):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
-    h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a.rpe-b.rpe).map(x=>`${x.rpe} = ${fmt(+(x.pct*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the reference values for the next block.</p></div>`}
-  h+=renderUpload();
-  h+=renderData();
-  return h;
-}
-const renderData=()=>`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
-// Parse and check an upload in progress. Nothing is written until the lifter presses Save.
-function uploadResult(u,list){
-  const r=csvToProgram(u.text,u.name,u.start);if(r.errors.length)return {errors:r.errors};
-  const id=programId(u.name,u.start);
-  return {id,program:r.program,errors:validateProgram(id,r.program).concat(overlapErrors(id,r.program,list)),replaces:!!D.programs[id]}}
-function renderUpload(){
-  const u=S.upload;
-  let h=`<div class="card upl"><h3>Load next program</h3><p class="note" style="margin-bottom:10px">Upload a CSV with one row per exercise per day. Required columns: week, day, exercise, sets, reps, load. Load is kg (100), a percent of a 1RM (75%bench) or text (RPE 8). Optional: type (train, recovery, rest), day_title, lift, rpe, note, week_label, phase, week_rule. The template shows each one.</p>
-    <div class="flex"><label class="btn ghost" for="csv-file" style="display:inline-block">Choose CSV</label><input type="file" id="csv-file" accept=".csv,text/csv" hidden><button class="btn ghost" id="csv-template">Download template</button></div>`;
-  if(S.uploadMsg)h+=`<div class="${S.uploadMsg.ok?'ok-msg':'alert'}" style="margin-top:12px">${esc(S.uploadMsg.text)}</div>`;
-  if(u){const r=uploadResult(u,allBlocks().list);
-    h+=`<p class="small" style="margin:12px 0 6px">File: <strong>${esc(u.fileName)}</strong></p>
-    <div class="grid2"><label class="f" for="up-name">Program name<input type="text" id="up-name" data-up="name" value="${esc(u.name)}"></label><label class="f" for="up-start">Start date (a Monday)<input type="date" id="up-start" data-up="start" value="${esc(u.start)}"></label></div>`;
-    if(r.errors.length)h+=`<div class="alert" style="margin-top:12px">Fix these and choose the file again:<ul class="ol" style="margin-top:6px">${r.errors.slice(0,12).map(m=>`<li>${esc(m)}</li>`).join('')}${r.errors.length>12?`<li>…and ${r.errors.length-12} more</li>`:''}</ul></div>`;
-    else{const p=r.program,dk=Object.values(p.days),st=parseDate(p.start),end=new Date(st);end.setDate(end.getDate()+p.weeks*7-1);
-      h+=`<dl><dt>Dates</dt><dd>${dstr(st)} ${st.getFullYear()} – ${dstr(end)} ${end.getFullYear()} · ${p.weeks} week${p.weeks>1?'s':''}</dd>
-        <dt>Training days</dt><dd>${dk.filter(d=>d.type==='train').length}</dd><dt>Exercises</dt><dd>${dk.reduce((n,d)=>n+(d.items||[]).length,0)} across all days, ${dk.reduce((n,d)=>n+(d.items||[]).reduce((m,i)=>m+i.sets.length,0),0)} sets</dd></dl>
-        ${r.replaces?`<p class="alert" style="margin:0 0 10px">A program with this name and start date exists. Saving replaces it. Logs are kept and stay matched by exercise.</p>`:''}`}
-    h+=`<div class="flex" style="margin-top:10px"><button class="btn" id="up-save"${r.errors.length?' disabled':''}>Save program</button><button class="btn ghost" id="up-cancel">Cancel</button></div>`}
-  return h+'</div>'}
 async function saveUpload(){
-  const r=uploadResult(S.upload,allBlocks().list);if(r.errors.length)return;
+  if(!S.upload)return;const r=checkUpload(S.upload,allBlocks().list,programIds());if(!r.ok)return;
   try{setSync('Saving…');await setDoc(doc(fs,'users',uid,'programs',r.id),Object.assign({},r.program,{updatedAt:serverTimestamp()}));
     D.programs[r.id]=r.program;S.upload=null;
     S.uploadMsg={ok:true,text:`Saved "${r.program.name}". It opens by itself from ${dstr(parseDate(r.program.start))}. To see it now, pick it in the header.`};setSync('Saved')}
@@ -449,12 +409,7 @@ const app=$('app');
 app.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const {week:w,day:d}=S.view;
   if(t.id==='signin'){signIn();return}
-  if(t.id==='signout'){signOut(auth);return}
-  if(t.id==='export'){exportJSON();return}
-  if(t.id==='csv-template'){downloadText('program-template.csv',CSV_TEMPLATE,'text/csv');return}
-  if(t.id==='up-save'){saveUpload();return}
-  if(t.id==='up-cancel'){S.upload=null;S.uploadMsg=null;render();return}
-  if(t.dataset.goto){S.view.week=+t.dataset.goto;S.view.tab='train';S.view.day=TODAY.w===S.view.week?TODAY.d:0;persistView();render();window.scrollTo(0,0);return}
+  if(t.dataset.goto){blockActions.goToWeek(+t.dataset.goto);return}
   if(t.dataset.rate){const wl=getWeek(w,true);const n=+t.dataset.n;patchWeek(w,{[t.dataset.rate]:wl[t.dataset.rate]===n?null:n});render();return}
   if(t.dataset.warm!=null){const s=getSess(w,d,true);patchSess(w,d,{warm:{[t.dataset.warm]:!(s.warm||{})[t.dataset.warm]}});render();return}
   if(t.dataset.act==='set'){const row=t.closest('.row');const exId=row.dataset.ex,si=+row.dataset.si;const s=getSess(w,d,true);
@@ -476,15 +431,10 @@ app.addEventListener('input',e=>{
   if(el.dataset.f){patchSess(w,d,{[el.dataset.f]:el.value});return}
   if(el.dataset.xf&&el.tagName==='INPUT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}});return}
   if(el.dataset.wf){patchWeek(w,{[el.dataset.wf]:el.value});return}
-  if(el.dataset.ref){setRef(el.dataset.ref,parseFloat(el.value));return}
 });
 app.addEventListener('change',e=>{const el=e.target;const {week:w,day:d}=S.view;
   if(el.dataset.xf&&el.tagName==='SELECT'){patchSess(w,d,{extra:{[el.dataset.ex]:{[el.dataset.xf]:el.value}}})}
-  if(el.id==='import-file'&&el.files[0]){importJSON(el.files[0]);el.value=''}
-  if(el.id==='csv-file'&&el.files[0]){const f=el.files[0];el.value='';
-    f.text().then(text=>{S.upload={fileName:f.name,text,name:f.name.replace(/\.csv$/i,'').replace(/[_-]+/g,' '),start:isoDate(nextFreeMonday(allBlocks().list))};S.uploadMsg=null;render()})}
-  if(el.dataset.up&&S.upload){S.upload[el.dataset.up]=el.value;render()}
-  if(el.dataset.ref||el.dataset.wf)requestRender();
+  if(el.dataset.wf)requestRender();
 });
 
 initStore();

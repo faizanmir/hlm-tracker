@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest';
-import {fmt, fmtTime, parseTime, scaleRange} from './format';
+import {fmt, fmtTime, parseTime, scaleRange, fmtSet} from './format';
 
 describe('fmt', () => {
   test('whole numbers have no decimals', () => expect(fmt(100)).toBe('100'));
@@ -52,4 +52,10 @@ describe('fmtTime', () => {
 test('scaleRange is 1 to 5 unless the field says otherwise', () => {
   expect(scaleRange({})).toEqual([1, 5]);
   expect(scaleRange({min: 0, max: 10})).toEqual([0, 10]);
+});
+
+describe('fmtSet', () => {
+  test('load, reps and RPE', () => expect(fmtSet({w: 102.5, r: 3, rpe: 8.5})).toBe('102.5 × 3 @ 8.5'));
+  test('no RPE logged', () => expect(fmtSet({w: 80, r: 5, rpe: ''})).toBe('80 × 5'));
+  test('no set', () => expect(fmtSet(null)).toBe('–'));
 });
