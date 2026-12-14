@@ -141,7 +141,7 @@ body{margin:0}
 <body>
 <header>
   <div class="wrap">
-    <div class="top"><h1>HLM Block<small id="sub">11 weeks · from 5 Oct 2026</small></h1><span class="sync" id="sync">Loading…</span></div>
+    <div class="top"><h1>Training tracker<small id="sub"></small></h1><span class="sync" id="sync">Loading…</span></div>
     <div class="tabs" role="group" aria-label="View">
       <button id="t-train" data-tab="train">Train</button>
       <button id="t-week" data-tab="week">Week log</button>
@@ -165,85 +165,17 @@ import {firebaseConfig} from "./config.js?v=2026-12-14.2";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
   DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "./program.js?v=2026-12-14.2";
 (function(){
-// ---------- Program (mirrors the spreadsheet formulas) ----------
-const START = parseDate(HLM_SPAN.start);
+// ---------- Dates and formatting ----------
 const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DAYID=['mon','tue','wed','thu','fri','sat','sun'];
-const TMF=0.9, BACK=0.85;
-const WK={
- 1:{p:.72,r:4,t:1,b:2,ph:'vol',label:'Volume',n:1},
- 2:{p:.7425,r:4,t:1,b:2,ph:'vol',label:'Volume',n:1},
- 3:{p:.765,r:3,t:1,b:2,ph:'vol',label:'Volume',n:1},
- 4:{deload:1,ph:'del',label:'Deload',n:1},
- 5:{p:.801,r:3,t:1,b:2,ph:'vol',label:'Volume',n:1},
- 6:{p:.8325,r:2,t:1,b:2,ph:'vol',label:'Volume',n:1},
- 7:{p:.84375,r:3,t:3,b:0,ph:'int',label:'Intensity',n:2},
- 8:{p:.855,r:2,t:3,b:0,ph:'int',label:'Intensity',n:2},
- 9:{p:.86625,r:2,t:3,b:0,ph:'int',label:'Intensity',n:2},
- 10:{deload:1,ph:'del',label:'Deload',n:2},
- 11:{test:1,ph:'test',label:'Test',n:3}
-};
-const SEC={1:[95,68,55,120],2:[100,72,57.5,125],3:[100,75,60,130],5:[100,77,60,132.5],6:[100,80,62.5,135],7:[100,80,62.5,135],8:[100,80,62.5,137.5],9:[100,82.5,65,140]};
-const LIFTNAME={squat:'Squat',bench:'Bench',dead:'Deadlift'};
-const mr=x=>Math.round(x/2.5)*2.5;
 const fmt=n=>typeof n==='number'?String(+n.toFixed(2)):n;
-const rep=(n,w,r)=>Array.from({length:n},()=>({w,r}));
-const E=(id,name,sets,rpe,note,o)=>Object.assign({id,name,sets,rpe,note:note||''},o||{});
-
 function dateOf(w,d){const x=new Date(B.start);x.setDate(x.getDate()+(w-1)*7+d);return x}
 function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+dstr(dateOf(w,6))}
-
-function buildDay(w,d,orm){
-  const k=WK[w], s=orm.s, b=orm.b, dl=orm.d;
-  const REC={type:'recovery',title:'Active recovery',text:'20–30 min LISS at HR 110–130, then the full stretch routine.'+(k.deload||k.test?'':' No loading.')};
-  const REST={type:'rest',title:'Complete rest',text:'Complete rest.'};
-  if(d===2) return REC; if(d===4||d===6) return REST;
-  const lat=E('lat','Left lat pre-activation',rep(2,'Light',15),'5','Single-arm pulldown, LEFT ONLY, before warm-up');
-  if(k.deload){
-    const ramp=(orm1)=>[.4,.5,.6].map(p=>({w:mr(orm1*TMF*p),r:5}));
-    if(d===0) return {type:'train',title:'Upper · light',pressing:1,items:[E('bench-main','Bench Press',ramp(b),'5','Fast bar, 2ct pause',{lift:'bench',main:1}),E('tbar','T-bar rows',rep(2,'Light',12),'5','Straps, chest supported'),E('face','Face pulls',rep(2,'Light',20),'5')]};
-    if(d===1) return {type:'train',title:'Lower · light',items:[E('dead-main','Deadlift',ramp(dl),'5','Double overhand + straps',{lift:'dead',main:1}),E('curl','Leg curls',rep(2,'Light',12),'5'),E('plank','Weighted plank',rep(2,'Light','30s'),'5')]};
-    if(d===3) return {type:'train',title:'Upper · light',pressing:1,items:[E('tbench','Tempo Bench',rep(3,mr(b*TMF*.5),5),'5','2ct pause, technique only'),E('ohp','Overhead Press',rep(2,'Empty bar to light',8),'5','Seated if the trap says anything'),E('pulldown','Lat pulldown',rep(2,'Light',12),'5')]};
-    if(d===5) return {type:'train',title:'Lower · light',items:[E('squat-main','Low Bar Squat',ramp(s),'5','Full depth, fast',{lift:'squat',main:1}),E('lpress','Leg press',rep(2,'Light',12),'5'),E('lext','Leg extensions',rep(2,'Light',12),'5')]};
-  }
-  if(k.test){
-    const t=(orm1,inc)=>{const w=[.4,.6,.75,.85].map((p,i)=>({w:mr(orm1*p),r:[5,3,2,1][i]}));const s1=mr(orm1*.9),s2=mr(orm1*.95);return {warm:w,singles:[{w:s1,r:1,rpe:'7-8'},{w:s2,r:1,rpe:'8-9',opt:1},{w:s2+inc,r:1,rpe:'8-9',opt:1}]}};
-    const mk=(lift,name,orm1,inc,acc,title,pressing)=>{const x=t(orm1,inc);return {type:'train',title,pressing,items:[
-      E(lift+'-warm',name+' warm-up',x.warm,'6','Pattern recognition → movement speed → load acclimation → skill practice'),
-      E(lift+'-single',name+' singles',x.singles,'7-9','Single 1: RPE 9+ → stop. Single 2 only if Single 1 ≤ RPE 8. Single 3 only if Single 2 ≤ RPE 7.5. Rest 4–6 min between singles.',{lift,main:1,singles:1}),
-      ...acc]}};
-    if(d===0) return mk('bench','Bench',b,2.5,[E('tbar','T-bar rows',rep(2,'Light',12),'5'),E('face','Face pulls',rep(2,'Light',20),'5')],'Bench · singles to RPE 9',1);
-    if(d===1) return mk('dead','Deadlift',dl,5,[E('curl','Leg curls',rep(2,'Light',12),'5'),E('plank','Weighted plank',rep(2,'Light','30s'),'5')],'Deadlift · singles to RPE 9');
-    if(d===3) return {type:'train',title:'Upper · light',pressing:1,items:[E('tbench','Tempo Bench',rep(3,mr(b*TMF*.5),5),'5','2ct pause, technique only'),E('ohp','Overhead Press',rep(2,'Empty bar to light',8),'5','Seated if the trap says anything'),E('pulldown','Lat pulldown',rep(2,'Light',12),'5')]};
-    if(d===5) return mk('squat','Squat',s,5,[E('lpress','Leg press',rep(2,'Light',12),'5'),E('lext','Leg extensions',rep(2,'Light',12),'5')],'Squat · singles to RPE 9');
-  }
-  const sec=SEC[w];
-  const main=(lift,name,orm1,note,bnote)=>{const top=mr(orm1*k.p),bo=mr(orm1*k.p*BACK);const a=[E(lift+'-top',name+(k.b?' – TOP':''),rep(k.t,top,k.r),'7-8',note,{lift,main:1})];if(k.b)a.push(E(lift+'-back',name+' – backoff',rep(k.b,bo,k.r),'7',bnote));return a};
-  if(d===0) return {type:'train',title:'Upper · Heavy Bench / Medium Rows',pressing:1,items:[lat,...main('bench','Comp Bench Press',b,'2ct pause, comp standard. Wraps ON before warm-up.','Same pause standard'),
-    E('tbar','T-bar rows',rep(4,'RPE 8',10),'8','Straps. Drive with elbows to upper chest.'),E('csrow','Chest supported DB rows',rep(3,'RPE 7',12),'7','Chest high on bench, full stretch at bottom'),
-    E('dips','Weighted dips',rep(3,'RPE 7',8),'7','Bodyweight to start'),E('face','Face pulls',rep(3,'Light',20),'6','Mandatory – rear delt and cuff health'),E('plank','Weighted plank',rep(3,'Progressive','30-45s'),'7','Brace against the load')]};
-  if(d===1) return {type:'train',title:'Lower · Heavy Deadlift / Medium Squat',items:[...main('dead','Deadlift',dl,'DOUBLE OVERHAND + STRAPS. No mixed grip, ever.','Shoulders over bar, push knees into the bar'),
-    E('tsquat','Tempo Squat',rep(3,sec[0],4),'7','3 second controlled negative, constant speed'),E('rdl','RDL',rep(3,'RPE 7',8),'7','Hips back, knees soft. Straps.'),
-    E('curl','Leg curls',rep(3,'Moderate',12),'7'),E('plank','Weighted plank',rep(3,'Progressive','30-45s'),'7')]};
-  if(d===3) return {type:'train',title:'Upper · Medium Bench Variation / Light Press',pressing:1,items:[lat,E('tbench','Tempo Bench',rep(3,sec[1],4),'7','2ct pause. Sink upper back into bench. Never above RPE 7.'),
-    E('larsen','Larsen Bench',rep(2,sec[2],8),'7','Feet off the floor, 2ct pause. Stability work.'),E('ohp','Overhead Press',rep(3,'RPE 7 – light',6),'7','Maintenance only. Seated if the trap flares.'),
-    E('ngpull','Neutral grip lat pulldown',rep(3,'RPE 8',10),'8',"To chest, don't lean back. Focus on the stretch."),E('lat-raise','Lateral raises',rep(3,'RPE 6 – light',12),'6','UNILATERAL, left arm first, left sets the rep count. Once weekly only.'),
-    E('push','Tricep pushdowns',rep(3,'RPE 8',12),'8','Forearms only, full ROM'),E('dbcurl','Dumbbell curls',rep(3,'RPE 7',12),'7','Elbow health for low bar. Supinate at the top, control the negative.')]};
-  if(d===5) return {type:'train',title:'Lower · Heavy Squat / Light Deadlift Variation',items:[...main('squat','Low Bar Squat',s,'Comp style. Lock knees before descent. Full depth.','Controlled descent'),
-    E('pdead','Paused Deadlift',rep(2,sec[3],4),'7','1s pause just off the floor. Straps. Positioning work.'),E('lpress','Leg press',rep(3,'RPE 7',12),'7','Narrow stance, full depth, hips stay down'),
-    E('lext','Leg extensions',rep(3,'RPE 7',10),'7','Full lockout, slow eccentrics'),E('face','Face pulls',rep(3,'Light',20),'6')]};
-}
-function weekRule(w){const k=WK[w];if(k.deload)return 'Deload – non-negotiable. Main lifts only, 3 sets, no backoffs, no AMRAPs. Fast bar. Two accessories per day, 2 sets each, light.';
-  if(k.test)return 'No peak. Work up to heavy singles capped at RPE 9 – no grinders, no misses. Stop at the first RPE 9.';
-  return 'One top set weight only – never repeat it. No off-script sets. No AMRAPs. Stop at the prescribed rep count.'}
-function scheme(w){const k=WK[w];if(k.deload)return 'Deload 3 × 5';if(k.test)return 'Singles @ RPE 8–9';return k.t===1?`1 × ${k.r} + ${k.b} × ${k.r}`:`${k.t} × ${k.r}`}
-const WARMUP=['10 min LISS (HR 110–130)','5–7 min dynamic stretching','Barbell ramp: bar ×12–15, 30% ×8, 50% ×5, 75% ×3'];
 
 // ---------- Blocks ----------
 // A block is one dated plan. Every view reads the selected block through B, and B reads only its plan (version 2):
 // loads, units, rounding, reference values, logged fields, check-in fields and chart series all come from there.
-// Version 1 programs and the built-in HLM block are upgraded to version 2 on read (upgradeV1); their percent loads
-// use the 1RM inputs in settings/main.
+// Version 1 programs are upgraded to version 2 on read (upgradeV1); their percent loads use the 1RM inputs in settings/main.
 // Logs use document IDs "{blockId}~w4-mon" and "{blockId}~w4". The HLM block's logs started at unprefixed IDs (w4-mon, w4);
 // the app reads those until migrateHLMLogs has copied them to hlm~ IDs and checked the copy.
 const HLM_ID=HLM_SPAN.id;
@@ -273,116 +205,12 @@ function planBlock(id,plan,source){
         return {id:it.id,name:it.name,rpe:it.rpe||'',note:it.note||'',track:it.track||null,singles:!!it.singles,estimate:it.estimate||null,
           extra:it.extra||[],fields,need:fields.filter(f=>f!=='rpe').map(f=>LOG_KEY[f]),
           sets:it.sets.map(st=>({load:resolveLoad(st.load,plan),spec:st.load,reps:st.reps,time:st.time,distance:st.distance,rpe:st.rpe,opt:!!st.opt}))}})}}}}
-// The built-in HLM block, as a version 1 program. Built once: it does not depend on the 1RM inputs.
-let hlmBase=null;
-const hlmBuiltIn=()=>hlmBase||(hlmBase=hlmProgram());
-const builtinBlock=()=>planBlock(HLM_ID,hlmPlan(hlmBuiltIn(),orm()),'builtin');
-// The HLM block's rules, warnings and protocols, carried by its plan as sections. Each item's first line is the rule;
-// any further lines are shown smaller underneath.
-const HLM_SECTIONS=[
-  {title:'Training rules',items:['Double overhand + straps on all deadlift variations. No mixed grip, ever.\nLeft trap injury history. Also eliminates bicep tear risk.',
-    'No front squats. Low bar competition squat or the prescribed tempo variation only.\nRemoved permanently.',
-    'Wrist wraps ON for all warm-ups and work sets of bench and overhead press.\nResolved the wrist tightness on bench.',
-    'Left lat pre-activation before every pressing session – 2 × 15 light, left only.\nDocumented left lat recruitment deficit.',
-    'One top set weight only – never repeat the top weight within a session.\nRepeatedly violated, with documented recovery costs.',
-    'No off-script sets. No extra volume, no pump work, no random exercises.\nThis block has no AMRAPs by design.',
-    'No AMRAPs. Stop at the prescribed rep count.\nProtects the next HLM session.',
-    'Lateral raises RPE 6, once weekly, unilateral with the left side setting reps.\nTrap flared three times, twice traced to laterals.',
-    'Overhead press seated if the trap shows anything at all.\nStanding OHP has flared it once.',
-    'Week 4 and Week 10 deloads are non-negotiable.\nOnly two scheduled unloads in the block.',
-    '3,000–3,200 kcal daily, 215–235 g protein.\nPreviously identified as eating in a large unintended deficit.',
-    'Eat before training.']},
-  {title:'Mandatory warm-up · every session',items:['10 min LISS, heart rate 110–130','5–7 min dynamic stretching: leg swings, arm circles, torso twists, hip openers, world\'s greatest stretch',
-    'Barbell ramp: empty bar ×12–15, 30% ×8, 50% ×5, 75% ×3','Left lat pre-activation: 2 × 15 light, left arm only (pressing days)']},
-  {title:'Loads and TM correction after Week 1',items:['Every load is calculated from the 1RM inputs in Block → Reference values (TM = 90%), rounded to 2.5 kg.\nNone of the inputs are tested maxes.',
-    'RPE 6 or below, bar fast\nRaise Squat/Deadlift 1RM by 10 kg and Bench by 5 kg.','RPE 7–8, hard but clean\nNumbers are correct. Change nothing.',
-    'RPE 9, slow grind\nDrop the relevant 1RM by 5 kg and repeat the week.']},
-  {title:'Structural warnings',items:['Week 10 deload added on reset (4 Oct). Weeks 5–9 are still five consecutive loading weeks of rising intensity.',
-    'Recovery markers: 1 = poor, 5 = great. If two or more of them drop for two consecutive weeks, pull the next deload forward.',
-    'No peak in this block. Week 11 singles are capped at RPE 9, so the estimate reads a few percent below a peaked max.',
-    'Week 6 (2 reps) is followed by Week 7 (3 reps at a heavier load). Expect Week 7 to feel disproportionately hard.',
-    'Bench drops from three weekly exposures to two.']},
-  {title:'Open items',items:['Left trap recurs during walking, not only under load (reported 23 Aug). Book a sports physiotherapist and lead with the walking detail.',
-    'Squat 1RM not re-examined: history shows 165–168 estimated with 150 × 1 proven. If squat feels light, report the RPE.',
-    'All three 1RMs lowered ~5% on reset (4 Oct) to 142.5 / 120 / 205.','Last recorded bodyweight 106.5 kg – log it weekly in Week log.',
-    'Confirm the ketorolac course is finished before heavy loading resumes.']}];
-// A version 1 HLM program as a version 2 plan, with the HLM sections ahead of any notes it had.
-function hlmPlan(prog,o){const p=upgradeV1(prog,o);p.sections=HLM_SECTIONS.concat(p.sections||[]);return p}
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
   for(const [id,p] of Object.entries(S.programs)){const e=validateProgram(id,p);
     if(e.length)bad.push({id,name:isObj(p)?p.name:'',errors:e});
-    else list.push(p.version===2?planBlock(id,p,'plan'):planBlock(id,id===HLM_ID?hlmPlan(p,orm()):upgradeV1(p,orm()),'v1'))}
-  // The built-in HLM block is the fallback whenever there is no valid programs/hlm document.
-  if(!list.some(b=>b.id===HLM_ID))list.push(builtinBlock());
+    else list.push(p.version===2?planBlock(id,p,'plan'):planBlock(id,upgradeV1(p,orm()),'v1'))}
   list.sort((a,b)=>a.start-b.start);return {list,bad}}
-// ---------- Editable HLM ----------
-// The HLM block as a program document, built by sampling buildDay so names, notes and structure match it exactly.
-// Each numeric load is recomputed with one 1RM doubled at a time: the lift whose change moves the load is its base,
-// and the two samples give its percentage and any kg add-on. Loads that no 1RM moves are fixed kg (the SEC table).
-// HLM_SAMPLE is a multiple of 2.5 large enough that MROUND never discards a digit of any percentage.
-const HLM_SAMPLE=2.5e8;
-const hlmWarmup=day=>WARMUP.concat(day.pressing?['Left lat pre-activation 2×15 (left only)']:[]);
-function hlmProgram(){
-  const base={s:HLM_SAMPLE,b:HLM_SAMPLE,d:HLM_SAMPLE};
-  const LIFT_KEYS=[['squat','s'],['bench','b'],['dead','d']];
-  const days={},weekMeta={};
-  for(let w=1;w<=HLM_SPAN.weeks;w++){
-    const k=WK[w],m={label:k.label,ph:k.ph,n:k.n,rule:weekRule(w),scheme:scheme(w)};
-    if(k.deload)m.deload=true;if(k.test)m.test=true;weekMeta[w]=m;
-    for(let d=0;d<7;d++){
-      const day=buildDay(w,d,base),key='w'+w+'-'+DAYID[d];
-      if(day.type!=='train'){days[key]={type:day.type,title:day.title,text:day.text};continue}
-      const probes=LIFT_KEYS.map(([lift,o])=>[lift,buildDay(w,d,Object.assign({},base,{[o]:2*HLM_SAMPLE}))]);
-      days[key]={type:'train',title:day.title,warmup:hlmWarmup(day),items:day.items.map((ex,i)=>{
-        const it={id:ex.id,name:ex.name,sets:ex.sets.map((st,j)=>{
-          let load=st.w;
-          if(typeof st.w==='number'){const hit=probes.find(([,p])=>p.items[i].sets[j].w!==st.w);
-            if(hit){const pct=Math.round((hit[1].items[i].sets[j].w-st.w)/HLM_SAMPLE*1e9)/1e9;const plus=Math.round((st.w-pct*HLM_SAMPLE)*100)/100;
-              load={pct,of:hit[0]};if(plus)load.plus=plus}}
-          const x={load,reps:st.r};if(st.rpe)x.rpe=st.rpe;if(st.opt)x.opt=true;return x})};
-        if(ex.rpe)it.rpe=ex.rpe;if(ex.note)it.note=ex.note;if(ex.lift)it.lift=ex.lift;if(ex.main)it.main=true;if(ex.singles)it.singles=true;
-        return it})}}}
-  return {name:HLM_SPAN.name,start:HLM_SPAN.start,weeks:HLM_SPAN.weeks,warmup:WARMUP,weekMeta,days}}
-// Everything a view shows about one day, from buildDay and from a block, in one comparable form.
-function builtinShape(w,d,o){const x=buildDay(w,d,o);
-  if(x.type!=='train')return {type:x.type,title:x.title,text:x.text};
-  return {type:'train',title:x.title,warmup:hlmWarmup(x),items:x.items.map(e=>({id:e.id,name:e.name,rpe:e.rpe||'',note:e.note||'',
-    track:e.main&&e.lift?LIFTNAME[e.lift]:null,singles:!!e.singles,sets:e.sets.map(st=>({load:st.w,reps:st.r,rpe:st.rpe||null,opt:!!st.opt}))}))}}
-function blockShape(blk,w,d){const x=blk.day(w,d);
-  if(x.type!=='train')return {type:x.type,title:x.title,text:x.text};
-  return {type:'train',title:x.title,warmup:blk.warmup(x),items:x.items.map(e=>({id:e.id,name:e.name,rpe:e.rpe,note:e.note,
-    track:e.track,singles:e.singles,sets:e.sets.map(st=>({load:st.load,reps:st.reps,rpe:st.rpe||null,opt:st.opt}))}))}}
-const builtinWeek=w=>{const k=WK[w];return {label:k.label,ph:k.ph,n:k.n??null,deload:!!k.deload,test:!!k.test,rule:weekRule(w),scheme:scheme(w)}};
-const blockWeek=(blk,w)=>{const k=blk.wk(w);return {label:k.label,ph:k.ph,n:k.n??null,deload:k.deload,test:k.test,rule:k.rule,scheme:k.scheme}};
-// Differences between a version 1 program document, as the app shows it, and buildDay, for every day and every 1RM from 50 to 300 kg.
-function hlmDifferences(prog){
-  const out=[];const st=parseDate(prog.start);
-  if(!st||st.getTime()!==START.getTime()||prog.weeks!==HLM_SPAN.weeks)out.push('dates differ');
-  const blk=planBlock(HLM_ID,upgradeV1(prog,orm()));
-  for(let w=1;w<=HLM_SPAN.weeks;w++)if(JSON.stringify(blockWeek(blk,w))!==JSON.stringify(builtinWeek(w)))out.push(`week ${w} details differ`);
-  for(let v=50;v<=300&&out.length<5;v+=2.5){const o={s:v,b:v,d:v},bv=planBlock(HLM_ID,upgradeV1(prog,o));
-    for(let w=1;w<=HLM_SPAN.weeks;w++)for(let d=0;d<7;d++)
-      if(JSON.stringify(blockShape(bv,w,d))!==JSON.stringify(builtinShape(w,d,o))){out.push(`w${w}-${DAYID[d]} differs at 1RM ${v}`);break}}
-  return out}
-// Makes users/{uid}/programs/hlm a version 2 plan, once: creates it from the built-in block, or upgrades a version 1 copy
-// (which Claude may have edited) after archiving it in program_history, where the MCP server's version tools find it.
-// The transaction reads from the server, so a device with a stale or empty cache can never overwrite a newer document;
-// offline it fails and the next load tries again. An invalid document is left alone: the Block tab reports it.
-let hlmPlanTried=false;
-async function ensureHLMPlan(){
-  const cur=S.programs[HLM_ID];
-  if(hlmPlanTried||!uid||(cur&&(cur.version===2||validateProgram(HLM_ID,cur).length)))return;hlmPlanTried=true;
-  if(!cur){const problems=validateProgram(HLM_ID,hlmBuiltIn()).concat(hlmDifferences(hlmBuiltIn()));
-    if(problems.length){console.warn('HLM plan not created:',problems);return}}
-  const ref=doc(fs,'users',uid,'programs',HLM_ID);
-  try{await runTransaction(fs,async tx=>{const snap=await tx.get(ref),st=await tx.get(doc(fs,'users',uid,'settings','main'));
-    const old=snap.exists()?clean(snap.data()):null;
-    if(old&&(old.version===2||validateProgram(HLM_ID,old).length))return;
-    const plan=hlmPlan(old||hlmBuiltIn(),ormFrom(st.exists()?st.data():{}));const e=validateProgram(HLM_ID,plan);if(e.length){console.warn('HLM plan not valid:',e);return}
-    if(old){const savedAt=new Date().toISOString();tx.set(doc(fs,'users',uid,'program_history',HLM_ID+'~'+savedAt),{programId:HLM_ID,savedAt,program:old})}
-    tx.set(ref,Object.assign(plan,{updatedAt:serverTimestamp()}))})}
-  catch(e){hlmPlanTried=false;console.warn('HLM plan not saved yet:',e.code||e.message)}}
 // Copies the HLM block's logs from their original IDs (w4-mon, w4) to standard ones (hlm~w4-mon, hlm~w4), checks the
 // copy against the server, then records settings/migration {hlmLogs:true}, which switches the app to the copies.
 // The originals are never changed or deleted: they stay as a backup. Bar speed and trap notes move into extra.
@@ -419,6 +247,8 @@ async function migrateHLMLogs(){
     hlmLogsChecked=true;
   }catch(e){console.warn('HLM log copy not finished yet:',e.code||e.message)}
   finally{migrating=false}}
+// 1RM inputs for version 1 programs. One not set yet is null, so its percentage loads show as percentages.
+const ormFrom=d=>{const v=x=>+x>0?+x:null;return {s:v(d.s),b:v(d.b),d:v(d.d)}};
 // The chosen block, else the one running today, else the last one already started, else the first.
 function pickBlock(list){
   const chosen=list.find(b=>b.id===S.view.block);if(chosen)return chosen;
@@ -439,10 +269,9 @@ function seriesTarget(w,name){for(let d=0;d<7;d++){const day=dayOf(w,d);if(day.t
   return null}
 
 // ---------- State ----------
-const S={sessions:{},weeks:{},programs:{},settings:{s:142.5,b:120,d:205},migration:{},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
-B=builtinBlock();
-let TODAY=todayIn(B);
-if(TODAY.w>=1&&TODAY.w<=B.weeks){S.view.week=TODAY.w;S.view.day=TODAY.d}else if(TODAY.w>B.weeks){S.view.week=B.weeks}
+const S={sessions:{},weeks:{},programs:{},settings:ormFrom({}),migration:{},user:null,authReady:false,view:{tab:'train',week:1,day:0}};
+// Set by applyBlock once a block is chosen, which also moves the view to today.
+let TODAY=null;
 try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
 
 // ---------- Firebase store ----------
@@ -458,7 +287,6 @@ function weekKey(w){return B.prefix+'w'+w}
 function getSess(w,d,create){const k=sessKey(w,d);if(!S.sessions[k]&&create)S.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return S.sessions[k]}
 function getWeek(w,create){const k=weekKey(w);if(!S.weeks[k]&&create)S.weeks[k]={};return S.weeks[k]}
 function orm(){return S.settings}
-const ormFrom=d=>({s:+d.s||142.5,b:+d.b||120,d:+d.d||205});
 function merge(t,s){for(const k in s){if(isObj(s[k])){if(!isObj(t[k]))t[k]={};merge(t[k],s[k])}else t[k]=s[k]}return t}
 
 // Apply a fragment locally and queue a merge-write of ONLY that fragment.
@@ -496,9 +324,9 @@ function subscribe(){
         const d=clean(ch.doc.data());
         if(col==='settings'){if(id==='main')S.settings=ormFrom(d);else if(id==='migration')S.migration=d}else S[col][id]=d}
       if(!snap.metadata.fromCache&&!inflight&&!Object.keys(pending).length)setSync('Synced');
-      // Both HLM upgrades read what they depend on from the server, so the first snapshots (cached or not) are enough.
+      // The HLM log copy reads what it depends on from the server, so the first snapshots (cached or not) are enough.
       loaded.add(col);
-      if(loaded.size===4){ensureHLMPlan();migrateHLMLogs()}
+      if(loaded.size===4)migrateHLMLogs();
       requestRender();
     },e=>{setSync('Sync error – '+(e.code||'reload'));console.warn(e)}));
   }
@@ -510,7 +338,7 @@ function initStore(){
   auth=getAuth(app);
   onAuthStateChanged(auth,u=>{
     S.user=u?{email:u.email,name:u.displayName}:null;uid=u?u.uid:null;
-    S.sessions={};S.weeks={};S.programs={};S.settings={s:142.5,b:120,d:205};S.migration={};hlmPlanTried=false;hlmLogsChecked=false;
+    S.sessions={};S.weeks={};S.programs={};S.settings=ormFrom({});S.migration={};loaded.clear();hlmLogsChecked=false;
     if(u){setSync('Syncing…');subscribe()}else{unsubs.forEach(x=>x());unsubs=[];setSync('Signed out')}
     S.authReady=true;render();
   });
@@ -661,6 +489,13 @@ function renderCompare(){
 function fmtSet(b){return b?`${fmt(b.w)} × ${b.r}${b.rpe!==''?' @ '+b.rpe:''}`:'–'}
 
 // ---------- Render ----------
+function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
+// No usable plan: while the first snapshots are on their way, say so; after that, offer the upload and the data tools.
+function renderEmpty(){
+  if(loaded.size<4)return `<div class="card"><p class="muted" style="margin:0">Loading your plans…</p></div>`;
+  const {bad}=allBlocks();
+  return `<div class="head"><h2>No plan yet</h2></div>${renderBad(bad)}<div class="card"><p style="margin:0">Upload a program as a CSV below, or ask Claude to create one through the tracker's MCP connector.</p></div>${renderUpload()}${renderData()}`}
+const renderBad=bad=>bad.map(x=>`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`).join('');
 function renderBlockHeader(list){
   const h1=document.querySelector('h1');h1.firstChild.nodeValue=B.name;
   $('sub').textContent=`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`;
@@ -673,7 +508,9 @@ function render(){
   const gated=!CONFIGURED||!S.user;
   document.querySelector('.tabs').hidden=gated;
   if(gated){$('weeks').hidden=true;$('days').hidden=true;$('app').innerHTML=renderGate();return}
-  const {list}=allBlocks();applyBlock(pickBlock(list));renderBlockHeader(list);
+  const {list}=allBlocks();
+  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();$('app').innerHTML=renderEmpty();return}
+  applyBlock(pickBlock(list));renderBlockHeader(list);
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
   // weeks strip
   let h='';for(let w=1;w<=B.weeks;w++){const k=B.wk(w);h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
@@ -783,7 +620,7 @@ function renderBlock(){
   const plan=B.plan,refs=plan.refs||{};
   const {bad}=allBlocks();
   let h=`<div class="head"><div class="eyebrow">${esc(B.name)} · starts Mon ${dstr(B.start)} ${B.start.getFullYear()}</div><h2>${B.weeks}-week overview</h2></div>`;
-  for(const x of bad)h+=`<div class="alert">Program "${esc(x.name||x.id)}" can't be used:<ul class="ol" style="margin-top:6px">${x.errors.slice(0,8).map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
+  h+=renderBad(bad);
   h+=`<div class="card tbl"><table><thead><tr><th>Wk</th><th>Dates</th><th>Phase</th><th>Scheme</th>${B.series.map(n=>`<th class="num">${esc(n)}</th>`).join('')}<th>Done</th></tr></thead><tbody>`;
   for(let w=1;w<=B.weeks;w++){const k=B.wk(w),p=weekProgress(w);const pct=p.t?Math.round(p.d/p.t*100):0;
     const cell=n=>{const lt=seriesTarget(w,n);if(!lt)return '–';const b=bestSet(w,n);return `${lt.load!=null?fmt(lt.load):'Est.'}${b?`<br><span class="muted small">${fmtSet(b)}</span>`:''}`};
@@ -804,9 +641,10 @@ function renderBlock(){
       h+=`<tr><td>${esc(est.find(x=>x.it.estimate===ref).it.track||refs[ref].name)}</td><td class="num">${fmtSet(b)}</td><td class="num">${e?fmt(e):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
     h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a.rpe-b.rpe).map(x=>`${x.rpe} = ${fmt(+(x.pct*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the reference values for the next block.</p></div>`}
   h+=renderUpload();
-  h+=`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
+  h+=renderData();
   return h;
 }
+const renderData=()=>`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
 // Parse and check an upload in progress. Nothing is written until the lifter presses Save.
 function uploadResult(u,list){
   const r=csvToProgram(u.text,u.name,u.start);if(r.errors.length)return {errors:r.errors};
@@ -838,7 +676,7 @@ function downloadText(name,text,type){const a=document.createElement('a');a.href
 function renderGate(){
   if(!CONFIGURED)return `<div class="head"><h2>Finish setup</h2></div><div class="card"><p style="margin:0">Paste your Firebase web config into <code>config.js</code>, then reload. The README has the steps.</p></div>`;
   if(!S.authReady)return `<div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
-  return `<div class="head"><div class="eyebrow">11-week HLM block · from 5 Oct 2026</div><h2>Sign in to load your logs</h2></div><div class="card restcard"><p>Your training log is private to your Google account and syncs across devices.</p><button class="btn" id="signin">Sign in with Google</button></div>`;
+  return `<div class="head"><h2>Sign in to load your logs</h2></div><div class="card restcard"><p>Your training log is private to your Google account and syncs across devices.</p><button class="btn" id="signin">Sign in with Google</button></div>`;
 }
 // The plan's rules and notes. An item's first line is the rule; further lines are shown smaller underneath.
 function renderRules(){const secs=B.plan.sections||[];
@@ -873,7 +711,7 @@ document.querySelector('header').addEventListener('click',e=>{
   else if(t.dataset.week){S.view.week=+t.dataset.week;render()}
   else if(t.dataset.day!=null){S.view.day=+t.dataset.day;render();window.scrollTo(0,0)}
 });
-// A reference value lives in the plan document. Version 1 programs and the built-in HLM block use the 1RM inputs instead.
+// A reference value lives in the plan document. Version 1 programs use the 1RM inputs in settings/main instead.
 function setRef(id,v){if(isNaN(v))return;
   if(B.source!=='plan'){const k={squat:'s',bench:'b',dead:'d'}[id];if(k&&v>20&&v<600)patch('settings','main',{[k]:v});return}
   if(v>0&&v<10000)patch('programs',B.id,{refs:{[id]:{value:v}}})}

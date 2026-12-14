@@ -31,14 +31,12 @@ Decisions already made by the user — do not reopen them:
 
 ## Architecture (enough to debug, not to rewrite)
 
-- **Program logic is pure JS, derived from 1RMs.** `buildDay(week, dayIndex, orm)` reproduces the sheet's
-  formulas (`MROUND(1RM × %, 2.5)`, TM factor 0.9, backoff 0.85, deload 40/50/60% of TM, Week 11 ramp
-  40/60/75/85/90/95% + 2.5 kg bench / +5 kg squat and deadlift). The secondary-lift loads (tempo squat, tempo bench, Larsen bench,
-  paused deadlift) are a hardcoded `SEC` table. Prescribed loads are **never stored**; only the 1RM inputs are.
-  These values were checked against the spreadsheet for weeks 1, 3, 4, 7, 9 and 11. **Don't touch them.**
+- **The app has no program of its own.** Every block, the HLM block included, is a plan document in `programs/`.
+  The HLM block's loads were generated once from the spreadsheet formulas and checked against it; they now live only in
+  `programs/hlm` (refs = 1RM inputs, `sections` = rules, warnings and open items). Change them there, through the MCP server.
 - **Data model (Firestore):**
   ```
-  users/{uid}/settings/main     { s, b, d, updatedAt }                  // 1RM inputs: squat, bench, deadlift
+  users/{uid}/settings/main     { s, b, d, updatedAt }                  // 1RM inputs for version 1 programs only
   users/{uid}/sessions/w4-mon   { sets: { "<exerciseId>": { "<setIndex>": {w, r, rpe, done} } },
                                   warm: {"0":true,...}, extra: {"<exerciseId>": {"<fieldId>": value}}, notes, done, updatedAt }
                                 // set entries may also hold time and dist (cardio). Older docs keep bar speed and trap notes
@@ -55,8 +53,8 @@ Decisions already made by the user — do not reopen them:
   Every view reads the selected block through `B`, built by `planBlock()` from a version 2 plan only.
   Version 1 programs are upgraded on read (`upgradeV1`, 1RM inputs from settings/main).
   `programs/hlm` is the HLM block as a version 2 plan: rules, warnings and open items are its `sections`, the 1RMs its `refs`.
-  `ensureHLMPlan()` creates it once from `hlmProgram()` (samples `buildDay`, checked by `hlmDifferences()` for 1RMs 50–300 kg),
-  or upgrades a version 1 copy after archiving it to program_history. When missing or invalid, the built-in block is used.
+  With no valid program the app shows an empty state (upload, data tools). A version 1 program with no 1RM inputs set
+  shows its percentage loads as percentages.
   HLM logs started at unprefixed IDs (w4-mon, w4). `migrateHLMLogs()` copies them to hlm~ IDs (fill-only, bar speed and trap
   into `extra`), checks the copy against the server, then sets settings/migration; only then does the app read hlm~ IDs.
   The originals are never changed or deleted. It runs once per sign-in, so sets logged since by an old app version are added.
@@ -85,10 +83,8 @@ gh --version && gh auth status          # install via `brew install gh` and `gh 
 ```
 
 ### 1. Ask the user before pushing anything public
-The repo **and** the hosted site are public. `index.html` contains the full program, including the **Rules tab →
-"Open items"** card. That card mentions a left-trap issue, a medication course (ketorolac) and last bodyweight.
-Ask the user whether to **keep or delete that card** before the first push. To delete it, remove the
-`<div class="card"><h3>Open items</h3>…</div>` block inside `renderRules()`. Commits also carry the user's
+The repo **and** the hosted site are public. The program itself is no longer in the code: it lives in each user's
+Firestore. Earlier commits still contain the HLM program and its personal Open items text. Commits also carry the user's
 git author email; ask if they want a GitHub noreply address instead.
 
 ### 2. Firebase project
@@ -150,10 +146,10 @@ to `firebase.json` and run `firebase deploy --only hosting`. You get a `*.web.ap
 
 ## Open question for the user (not a blocker)
 The spreadsheet has **Overhead Press** on Thursdays (and in the deloads). The user earlier mentioned permanently replacing OHP
-with a **Machine Shoulder Press**. Ask whether to rename it. If yes, change the `'ohp'` exercise name in `buildDay()`
-(three places: normal Thursday, deload Thursday, test Thursday) and keep the id `ohp` so any data already logged still lines up.
+with a **Machine Shoulder Press**. Ask whether to rename it. If yes, change the `ohp` exercise's name in `programs/hlm`
+(normal, deload and test Thursdays) and keep the id `ohp` so any data already logged still lines up.
 
 ## Don't
-- Change load percentages, rounding, the `SEC` table or exercise IDs (stored data is keyed by exercise ID).
+- Change exercise IDs in a plan that has logs (stored data is keyed by exercise ID).
 - Switch auth to redirect, loosen `firestore.rules`, or add an email allowlist to the rules (the repo is public).
 - Add a build step or framework. It's deliberately a static, no-build site.

@@ -6,7 +6,7 @@ Static site on GitHub Pages; data in Firebase Firestore behind Google sign-in.
 ## Data model
 
 ```
-users/{uid}/settings/main      { s, b, d }                       // 1RM inputs; all loads derive from these
+users/{uid}/settings/main      { s, b, d }                       // 1RM inputs for version 1 programs; plans carry their own refs
 users/{uid}/sessions/w4-mon    { sets: { "bench-main": { "0": {w,r,rpe,done} } }, warm, speed, trap, notes, done }
 users/{uid}/weeks/w4           { bw, sleep, appetite, motivation, note }
 ```
