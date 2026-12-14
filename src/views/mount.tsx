@@ -1,8 +1,7 @@
-// Lets React views share one element with the vanilla renderer while tabs move over one at a time.
+// The page's React root, and one factory per view, so src/main.js (plain JavaScript) can build the tree without JSX.
 import type {ReactNode} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
-import type {Root} from 'react-dom/client';
 import type {Block} from '../model/block';
 import {BlockTab} from './BlockTab';
 import {CompareTab} from './CompareTab';
@@ -10,39 +9,28 @@ import type {CompareTabProps} from './CompareTab';
 import type {BlockTabProps} from './BlockTab';
 import {EmptyState} from './EmptyState';
 import type {EmptyStateProps} from './EmptyState';
+import {Gate} from './Gate';
+import type {GateProps} from './Gate';
 import {Rules} from './Rules';
+import {Shell} from './Shell';
+import type {ShellProps} from './Shell';
 import {TrainDay} from './TrainDay';
 import type {TrainDayProps} from './TrainDay';
 import {WeekLog} from './WeekLog';
 import type {WeekLogProps} from './WeekLog';
 
-export interface SharedView {
-  /** Renders node into the element, taking it over from the vanilla renderer if needed. Synchronous. */
+export interface PageRoot {
+  /** Renders node into the element. Synchronous: code right after a render reads the new DOM. */
   show(node: ReactNode): void;
-  /** Unmounts React so the vanilla renderer can write the element's innerHTML again. */
-  release(): void;
 }
 
-export function sharedView(el: HTMLElement): SharedView {
-  let root: Root | null = null;
-  return {
-    show(node) {
-      if (!root) {
-        el.innerHTML = '';
-        root = createRoot(el);
-      }
-      const r = root;
-      // Synchronous, like the vanilla renderer: code right after a render reads the new DOM.
-      flushSync(() => r.render(node));
-    },
-    release() {
-      if (!root) return;
-      root.unmount();
-      root = null;
-    },
-  };
+export function pageRoot(el: HTMLElement): PageRoot {
+  const root = createRoot(el);
+  return {show: node => flushSync(() => root.render(node))};
 }
 
+export const shellView = (props: Omit<ShellProps, 'children'>, content: ReactNode) => <Shell {...props}>{content}</Shell>;
+export const gateView = (props: GateProps) => <Gate {...props} />;
 export const rulesView = (block: Block) => <Rules blockName={block.name} sections={block.plan.sections || []} />;
 
 export const blockView = (props: BlockTabProps) => <BlockTab {...props} />;

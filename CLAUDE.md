@@ -1,9 +1,8 @@
 # CLAUDE.md — HLM Block Tracker: hosting handoff
 
-The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is being migrated, one deployable step at a
-time, to React + Vite + TypeScript: step 1 (Vite and TypeScript shell, Firebase Hosting) is done; the app code itself is
-mostly the original vanilla module in `src/main.js`, with its pure logic in `src/model/` (step 2), its synced state in
-`src/store.ts` (step 3), and the Rules tab (step 4), Block tab and empty state (step 5) Compare tab (step 6), Week log tab (step 7) and Train tab (step 8) in React. Each later step moves one more tab to React. The old GitHub Pages address redirects to the new one.
+The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is built with React + Vite + TypeScript:
+pure logic in `src/model/`, synced state in `src/store.ts`, every screen a React view in `src/views/`, and `src/main.js` as
+the controller that wires Firebase, the store and the views together. The old GitHub Pages address redirects to the new one.
 
 ## What this is
 
@@ -15,7 +14,7 @@ recovery log (bodyweight, sleep/appetite/motivation 1–5) and the Week 11 max e
 
 Decisions already made by the user — do not reopen them:
 - **Hosting:** Firebase Hosting, built with Vite. Public repo on GitHub.
-- **Front end:** React + Vite + TypeScript (migration in progress), tests with Vitest + React Testing Library.
+- **Front end:** React + Vite + TypeScript, tests with Vitest + React Testing Library.
 - **Backend:** Firebase **Firestore**.
 - **Auth:** **Google sign-in** (Firebase Auth); data locked to the signed-in user's UID.
 
@@ -23,10 +22,10 @@ Decisions already made by the user — do not reopen them:
 
 | File | Purpose |
 |---|---|
-| `index.html` | Page markup and CSS. Vite's entry: it loads `src/main.js`. |
-| `src/main.js` | The app's state, Firestore sync, rendering and events (vanilla, until the React steps replace it). Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
+| `index.html` | CSS, and the header markup shown until the app's first render replaces `#root`. Vite's entry: it loads `src/main.js`. |
+| `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (CSV upload, JSON import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
 | `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals, max estimates), `upload` (CSV upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `weeklog` (praise and main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line, the day's max estimate). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
-| `src/views/` | React views. `mount.tsx` (`sharedView`) lets React and the string renderers share `#app`: React renders the tabs that have moved (every tab and the no-plan state; the sign-in screen is still a string) and unmounts before any other tab writes `innerHTML`. Views get data and action callbacks as props; `src/main.js` builds them. Component tests use React Testing Library in jsdom. |
+| `src/views/` | React views: `Shell` (header, tabs, week and day strips), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
 | `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
 | `program.js` | Pure program model shared with the MCP server: `validateProgram`, CSV import, overlap check, template. No DOM, no Firebase. |
 | `package.json`, `vite.config.ts`, `tsconfig.json` | Build: `npm run build` type-checks (`tsc --noEmit`) and writes `dist/`. Dev server: `npm run dev`. Vite hashes asset file names, so a new release never mixes with cached old files. |

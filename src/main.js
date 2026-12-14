@@ -2,8 +2,8 @@ import {initializeApp} from "firebase/app";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,writeBatch,serverTimestamp,getDocsFromServer} from "firebase/firestore";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "firebase/auth";
 import {firebaseConfig} from "../config.js";
-import {MON,dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,upgradeV1} from "../program.js";
-import {DAY_NAMES,DAY_IDS,startOfDay,weekDayOf,dateOf as dateIn} from "./model/dates";
+import {dstr,isObj,parseDate,validateProgram,CSV_TEMPLATE,HLM_SPAN,upgradeV1} from "../program.js";
+import {startOfDay,weekDayOf} from "./model/dates";
 import {newUpload,checkUpload} from "./model/upload";
 import {tickFragment} from "./model/train";
 import {planBlock,pickBlock as pickBlockIn} from "./model/block";
@@ -11,14 +11,11 @@ import {sessionId,weekId,logsOf,merge,LEGACY_LOG,legacyToStandard,missingIn,auto
 import * as stats from "./model/stats";
 import {createStore} from "./store";
 import {firestoreRemote} from "./remote";
-import {sharedView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView} from "./views/mount";
+import {pageRoot,shellView,gateView,rulesView,blockView,emptyView,compareView,weekLogView,trainDayView} from "./views/mount";
 (function(){
 // ---------- Dates and formatting ----------
-const DAYN=DAY_NAMES,DAYID=DAY_IDS;
 // The clock: the only place the app reads the current date.
 const today=()=>startOfDay(new Date());
-const dateOf=(w,d)=>dateIn(B.start,w,d);
-function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+dstr(dateOf(w,6))}
 
 // ---------- Blocks ----------
 // A block is one dated plan. Every view reads the selected block through B, and B reads only its plan (version 2):
@@ -29,7 +26,6 @@ function weekRange(w){return DAYN[0]+' '+dstr(dateOf(w,0))+' – '+DAYN[6]+' '+d
 const HLM_ID=HLM_SPAN.id;
 let B=null;
 const todayIn=b=>weekDayOf(b.start,today());
-const dayOf=(w,d)=>B.day(w,d);
 // Input id suffix per logged field. load, reps and RPE keep the suffixes the app has always used.
 // All usable blocks in date order, plus programs that failed validation.
 function allBlocks(){const list=[],bad=[];
@@ -73,7 +69,7 @@ function applyBlock(b){
 // Synced data lives in the store (D is its data); S holds what this page alone knows: who is signed in and what is on screen.
 const store=createStore({timers:{set:(fn,ms)=>setTimeout(fn,ms),clear:h=>clearTimeout(h)},isOnline:()=>navigator.onLine,warn:(...a)=>console.warn(...a)});
 const D=store.data;
-const S={user:null,authReady:false,view:{tab:'train',week:1,day:0}};
+const S={user:null,authReady:false,sync:'Loading…',view:{tab:'train',week:1,day:0}};
 // Set by applyBlock once a block is chosen, which also moves the view to today.
 let TODAY=null;
 try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
@@ -82,8 +78,7 @@ try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.v
 let fs=null, auth=null, uid=null;
 const CONFIGURED=firebaseConfig&&firebaseConfig.apiKey&&!/^REPLACE/.test(firebaseConfig.apiKey);
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function setSync(t){$('sync').textContent=t}
+function setSync(t){if(S.sync===t)return;S.sync=t;render()}
 const sessKey=(w,d)=>sessionId(B,w,d);
 const weekKey=w=>weekId(B,w);
 function getSess(w,d,create){const k=sessKey(w,d);if(!D.sessions[k]&&create)D.sessions[k]={sets:{},warm:{},extra:{},notes:'',done:false};return D.sessions[k]}
@@ -133,10 +128,8 @@ async function importJSON(file){
 // ---------- Derived ----------
 // The pure versions live in model/stats.ts; these read the selected block and the loaded logs.
 const logs=()=>logsOf(B,D.sessions,D.weeks);
-const dayProgress=(w,d)=>stats.dayProgress(B,logs(),w,d);
 const weekStats=w=>stats.weekStats(B,logs(),w);
 // ---------- Render ----------
-function renderEmptyHeader(){document.querySelector('h1').firstChild.nodeValue='Training tracker';$('sub').textContent='';const pk=$('bpick');if(pk)pk.remove()}
 // ---------- React views: props and actions ----------
 const programIds=()=>Object.keys(D.programs);
 function uploadState(){const draft=S.upload||null;
@@ -174,39 +167,32 @@ const trainActions={
 const emptyProps=()=>({loaded:store.loaded,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),uploadActions,dataActions});
 const blockProps=()=>({block:B,logs:logs(),currentWeek:TODAY.w,bad:allBlocks().bad,email:S.user.email,upload:uploadState(),
   actions:blockActions,uploadActions,dataActions});
-function renderBlockHeader(list){
-  const h1=document.querySelector('h1');h1.firstChild.nodeValue=B.name;
-  $('sub').textContent=`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`;
-  let pk=$('bpick');
-  if(list.length<2){if(pk)pk.remove();return}
-  if(!pk){pk=document.createElement('select');pk.id='bpick';pk.setAttribute('aria-label','Block');pk.style.width='auto';h1.after(pk)}
-  pk.innerHTML=list.map(b=>`<option value="${esc(b.id)}"${b.id===B.id?' selected':''}>${esc(b.name)} · ${dstr(b.start)}</option>`).join('')}
-// #app is shared: React renders the tabs that have moved to it, the string renderers the rest.
-const appView=sharedView(document.getElementById('app'));
+const page=pageRoot(document.getElementById('root'));
+const navActions={
+  onTab:t=>{S.view.tab=t;persistView();render();window.scrollTo(0,0)},
+  onWeek:w=>{S.view.week=w;render()},
+  onDay:d=>{S.view.day=d;render();window.scrollTo(0,0)},
+};
+// The pick lasts for this visit only: each load opens the block that is running by date.
+const pickActions=id=>{S.view.block=id;render();window.scrollTo(0,0)};
+// Everything on screen is drawn from S, the store's data and the selected block B.
 function render(){
-  const v=S.view;
-  const gated=!CONFIGURED||!S.user;
-  document.querySelector('.tabs').hidden=gated;
-  if(gated){$('weeks').hidden=true;$('days').hidden=true;appView.release();$('app').innerHTML=renderGate();return}
+  const v=S.view,base={title:'Training tracker',sub:'',sync:S.sync,picker:null,nav:null};
+  if(!CONFIGURED||!S.user){page.show(shellView(base,gateView({configured:!!CONFIGURED,authReady:S.authReady,onSignIn:signIn})));return}
   const {list}=allBlocks();
-  if(!list.length){document.querySelector('.tabs').hidden=true;$('weeks').hidden=true;$('days').hidden=true;renderEmptyHeader();appView.show(emptyView(emptyProps()));return}
-  applyBlock(pickBlock(list));renderBlockHeader(list);
-  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===v.tab));
-  // weeks strip
-  let h='';for(let w=1;w<=B.weeks;w++){const k=B.wk(w);h+=`<button class="wk ph-${k.ph}${TODAY.w===w?' now':''}" id="wk-${w}" data-week="${w}" aria-pressed="${v.week===w}" title="${weekRange(w)}"><b>W${w}</b><span>${k.label}</span></button>`}
-  $('weeks').innerHTML=h;$('weeks').hidden=v.tab==='block'||v.tab==='rules'||v.tab==='compare';
-  // days strip
-  if(v.tab==='train'){let dh='';for(let d=0;d<7;d++){const day=dayOf(v.week,d);const p=dayProgress(v.week,d);const dt=dateOf(v.week,d);
-    const cls=['day',day.type!=='train'?'rest':'',p.done>0?(p.done>=p.total?'full':'has'):'',(TODAY.w===v.week&&TODAY.d===d)?'today':''].join(' ');
-    dh+=`<button class="${cls}" id="dy-${d}" data-day="${d}" aria-pressed="${v.day===d}"><b>${DAYN[d]}</b><span>${dt.getDate()} ${MON[dt.getMonth()]}</span><i></i></button>`}
-    $('days').innerHTML=dh;$('days').hidden=false}else $('days').hidden=true;
-  const app=$('app');
-  if(v.tab==='block')appView.show(blockView(blockProps()));
-  else if(v.tab==='rules')appView.show(rulesView(B));
-  else if(v.tab==='week')appView.show(weekLogView({block:B,logs:logs(),week:v.week,todayWeek:TODAY.w,checkin:getWeek(v.week),actions:weekLogActions}));
-  else if(v.tab==='compare')appView.show(compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek}));
-  else appView.show(trainDayView({block:B,logs:logs(),week:v.week,day:v.day,actions:trainActions}));
-  const cur=$('wk-'+v.week);if(cur&&!$('weeks').hidden){const st=$('weeks');const l=cur.offsetLeft-st.clientWidth/2+cur.clientWidth/2;st.scrollLeft=Math.max(0,l)}
+  if(!list.length){page.show(shellView(base,emptyView(emptyProps())));return}
+  applyBlock(pickBlock(list));
+  const header={...base,title:B.name,sub:`${B.weeks} weeks · from ${dstr(B.start)} ${B.start.getFullYear()}`,
+    picker:list.length<2?null:{blocks:list,selected:B.id,onPick:pickActions},
+    nav:{block:B,logs:logs(),tab:v.tab,week:v.week,day:v.day,today:TODAY,...navActions}};
+  page.show(shellView(header,content(v)));
+}
+function content(v){
+  if(v.tab==='block')return blockView(blockProps());
+  if(v.tab==='rules')return rulesView(B);
+  if(v.tab==='week')return weekLogView({block:B,logs:logs(),week:v.week,todayWeek:TODAY.w,checkin:getWeek(v.week),actions:weekLogActions});
+  if(v.tab==='compare')return compareView({block:B,stats:[...Array(B.weeks)].map((_,i)=>weekStats(i+1)),currentWeek:TODAY.w,goToWeek:blockActions.goToWeek});
+  return trainDayView({block:B,logs:logs(),week:v.week,day:v.day,actions:trainActions});
 }
 
 async function saveUpload(){
@@ -217,29 +203,12 @@ async function saveUpload(){
   catch(e){S.uploadMsg={ok:false,text:'Not saved – '+(e.code||e.message)};setSync('Not saved');console.warn(e)}
   render()}
 function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function renderGate(){
-  if(!CONFIGURED)return `<div class="head"><h2>Finish setup</h2></div><div class="card"><p style="margin:0">Paste your Firebase web config into <code>config.js</code>, then reload. The README has the steps.</p></div>`;
-  if(!S.authReady)return `<div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
-  return `<div class="head"><h2>Sign in to load your logs</h2></div><div class="card restcard"><p>Your training log is private to your Google account and syncs across devices.</p><button class="btn" id="signin">Sign in with Google</button></div>`;
-}
-
 // ---------- Events ----------
 function persistView(){try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
-document.querySelector('header').addEventListener('change',e=>{
-  // The pick lasts for this visit only: each load opens the block that is running by date.
-  if(e.target.id==='bpick'){S.view.block=e.target.value;render();window.scrollTo(0,0)}});
-document.querySelector('header').addEventListener('click',e=>{
-  const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.tab){S.view.tab=t.dataset.tab;persistView();render();window.scrollTo(0,0)}
-  else if(t.dataset.week){S.view.week=+t.dataset.week;render()}
-  else if(t.dataset.day!=null){S.view.day=+t.dataset.day;render();window.scrollTo(0,0)}
-});
 // A reference value lives in the plan document. Version 1 programs use the 1RM inputs in settings/main instead.
 function setRef(id,v){if(isNaN(v))return;
   if(B.source!=='plan'){const k={squat:'s',bench:'b',dead:'d'}[id];if(k&&v>20&&v<600)patch('settings','main',{[k]:v});return}
   if(v>0&&v<10000)patch('programs',B.id,{refs:{[id]:{value:v}}})}
-const app=$('app');
-app.addEventListener('click',e=>{const t=e.target.closest('button');if(t&&t.id==='signin')signIn()});
 
 initStore();
 })();

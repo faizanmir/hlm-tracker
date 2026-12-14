@@ -1,33 +1,21 @@
 // @vitest-environment jsdom
 import {afterEach, expect, test} from 'vitest';
-import {sharedView} from './mount';
+import {pageRoot} from './mount';
 
 let el: HTMLElement;
 afterEach(() => el?.remove());
-const fresh = () => { el = document.createElement('main'); document.body.appendChild(el); return el; };
+const fresh = () => { el = document.createElement('div'); document.body.appendChild(el); return el; };
 
-test('show replaces what the vanilla renderer wrote, and the DOM is updated before show returns', () => {
-  const view = sharedView(fresh());
-  el.innerHTML = '<p>old</p>';
-  view.show(<p>new</p>);
-  expect(el.innerHTML).toBe('<p>new</p>');
-  view.show(<p>newer</p>);
-  expect(el.innerHTML).toBe('<p>newer</p>');
+test('the first render replaces the static first-paint markup', () => {
+  fresh().innerHTML = '<header>Loading…</header>';
+  pageRoot(el).show(<p>app</p>);
+  expect(el.innerHTML).toBe('<p>app</p>');
 });
 
-test('after release the vanilla renderer owns the element again, and show can take it back', () => {
-  const view = sharedView(fresh());
-  view.show(<p>react</p>);
-  view.release();
-  expect(el.innerHTML).toBe('');
-  el.innerHTML = '<p>vanilla</p>';
-  view.show(<p>react again</p>);
-  expect(el.innerHTML).toBe('<p>react again</p>');
-});
-
-test('release without show does nothing', () => {
-  const view = sharedView(fresh());
-  el.innerHTML = '<p>vanilla</p>';
-  view.release();
-  expect(el.innerHTML).toBe('<p>vanilla</p>');
+test('each render is in the DOM before show returns', () => {
+  const root = pageRoot(fresh());
+  root.show(<p>one</p>);
+  expect(el.textContent).toBe('one');
+  root.show(<p>two</p>);
+  expect(el.textContent).toBe('two');
 });
