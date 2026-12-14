@@ -6,7 +6,7 @@ import {validateProgram, validatePlanV2, resolveLoad, upgradeV1, estimateMax, CL
 const plan = () => ({
   version: 2, name: 'Base', start: '2027-01-04', weeks: 2, units: 'kg', rounding: 2.5, distanceUnit: 'km',
   refs: {squat_tm: {name: 'Squat TM', value: 130}, row_max: {name: 'Row max', value: null}},
-  rpeTable: [[8, 0.922], [9, 0.955]],
+  rpeTable: [{rpe: 8, pct: 0.922}, {rpe: 9, pct: 0.955}],
   sections: [{title: 'Rules', items: ['No grinders.']}],
   checkin: [{id: 'bw', label: 'Bodyweight', type: 'number', unit: 'kg'}, {id: 'energy', label: 'Energy', type: 'scale', min: 1, max: 5}],
   days: {
@@ -99,9 +99,26 @@ test('upgradeV1 turns heavy singles on a main lift into a max estimate with the 
 });
 
 test('estimateMax uses the highest table RPE at or below the logged RPE and rounds to the plan step', () => {
-  const p = {rounding: 2.5, rpeTable: [[9, 0.955], [8, 0.922], [10, 1]]};
+  const p = {rounding: 2.5, rpeTable: [{rpe: 9, pct: 0.955}, {rpe: 8, pct: 0.922}, {rpe: 10, pct: 1}]};
   assert.equal(estimateMax(110, 9, p), Math.round(110 / 0.955 / 2.5) * 2.5);
   assert.equal(estimateMax(110, 8.7, p), Math.round(110 / 0.922 / 2.5) * 2.5);
   assert.equal(estimateMax(110, 10, p), 110);
   assert.equal(estimateMax(110, 6, p), null, 'below the table');
+});
+
+// Firestore rejects a list directly inside a list, so a plan that holds one could never be saved.
+test('a plan with a list directly inside a list is rejected, naming where', () => {
+  const p = plan(); p.rpeTable = [[8, 0.922], [9, 0.955]];
+  const errors = validatePlanV2('base', p).join(' | ');
+  assert.match(errors, /rpeTable\[0\]: a list directly inside a list can't be stored/);
+  assert.match(errors, /rpeTable must be a list of \{rpe, pct\}/);
+});
+
+test('every plan upgradeV1 produces can be stored in Firestore', () => {
+  const v1 = {name: 'Old', start: '2027-01-04', weeks: 1, days: {'w1-mon': {type: 'train', items: [
+    {id: 'bench-single', name: 'Bench singles', lift: 'bench', main: true, singles: true, sets: [{load: {pct: 0.9, of: 'bench'}, reps: 1, rpe: '7-8'}]}]}}};
+  const v2 = upgradeV1(v1, {s: 100, b: 100, d: 100});
+  assert.ok(v2.rpeTable.length > 0);
+  assert.deepEqual(validateProgram('t', v2), []);
+  assert.ok(!JSON.stringify(v2).match(/\[\s*\[/), 'no list directly inside a list');
 });

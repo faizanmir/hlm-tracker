@@ -142,7 +142,8 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,
 // {version:2, name, start:"YYYY-MM-DD" (a Monday), weeks (1-52),
 //  units:"kg"|"lb", rounding (load step, e.g. 2.5), distanceUnit?:"km"|"mi"|"m",
 //  refs?: {"<refId>": {name, value: number | null}}        e.g. {"squat_tm": {name:"Squat training max", value:128}}
-//  rpeTable?: [[rpe, fraction of max], ...]                 used by items with estimate, e.g. [[8,0.922],[9,0.955]]
+//  rpeTable?: [{rpe, pct: fraction of max}]               used by items with estimate, e.g. [{rpe:8,pct:0.922},{rpe:9,pct:0.955}]
+//    (objects, not [rpe, fraction] pairs: Firestore cannot store an array directly inside an array)
 //  sections?: [{title, items:[text]}]                       rules, warnings and notes for the whole plan
 //  warmup?: [text],
 //  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
@@ -164,13 +165,18 @@ const UNITS=['kg','lb'],DIST_UNITS=['km','mi','m'],CHECKIN_TYPES=['number','scal
 const isText=v=>typeof v==='string'&&v.trim()!=='';
 const isTextList=v=>Array.isArray(v)&&v.every(t=>typeof t==='string');
 const posNum=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+// Path of the first list that sits directly inside another list, or null. Firestore rejects such documents.
+function nestedListAt(v,path){
+  if(Array.isArray(v)){for(let i=0;i<v.length;i++){const at=`${path}[${i}]`;if(Array.isArray(v[i]))return at;const x=nestedListAt(v[i],at);if(x)return x}return null}
+  if(isObj(v))for(const [k,x] of Object.entries(v)){const r=nestedListAt(x,path?path+'.'+k:k);if(r)return r}
+  return null}
 export const roundTo=(x,step)=>Math.round(x/step)*step;
 // Where each logged field is stored in a session's sets: {"<exerciseId>": {"<setIndex>": {w, r, rpe, time, dist, done}}}.
 // Extra fields are stored as extra: {"<exerciseId>": {"<fieldId>": value}}.
 export const LOG_KEY={load:'w',reps:'r',rpe:'rpe',time:'time',distance:'dist'};
 // Estimated max from a set's load and RPE: load ÷ the fraction for the highest table RPE at or below it, rounded to the plan step.
 export function estimateMax(load,rpe,plan){let f=null;
-  for(const [r,v] of [...(plan.rpeTable||[])].sort((a,b)=>a[0]-b[0]))if(rpe>=r)f=v;
+  for(const x of [...(plan.rpeTable||[])].sort((a,b)=>a.rpe-b.rpe))if(rpe>=x.rpe)f=x.pct;
   return f?roundTo(load/f,plan.rounding):null}
 // A set's load as a number or text, or null when it depends on a reference value that is not set yet.
 export function resolveLoad(load,plan){
@@ -197,14 +203,15 @@ export function validatePlanV2(id,p){
   if(!UNITS.includes(p.units))e.push('units must be kg or lb');
   if(!posNum(p.rounding)||p.rounding>100)e.push('rounding must be a number above 0, e.g. 2.5');
   if(p.distanceUnit!=null&&!DIST_UNITS.includes(p.distanceUnit))e.push('distanceUnit must be km, mi or m');
+  const nested=nestedListAt(p,'');if(nested)e.push(`${nested}: a list directly inside a list can't be stored (use a list of objects)`);
   const refs=p.refs==null?{}:p.refs;
   if(!isObj(refs))e.push('refs must be an object');
   else for(const [k,r] of Object.entries(refs)){
     if(!REF_ID.test(k))e.push(`refs: "${k}" must be lowercase letters, digits, _ or -`);
     if(!isObj(r)||!isText(r.name))e.push(`refs.${k}: name is required`);
     else if(r.value!==null&&!posNum(r.value))e.push(`refs.${k}: value must be a positive number, or null if not known yet`)}
-  if(p.rpeTable!=null&&(!Array.isArray(p.rpeTable)||!p.rpeTable.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='number'&&posNum(x[1])&&x[1]<=1)))
-    e.push('rpeTable must be a list of [rpe, fraction] pairs, fraction at most 1');
+  if(p.rpeTable!=null&&(!Array.isArray(p.rpeTable)||!p.rpeTable.every(x=>isObj(x)&&typeof x.rpe==='number'&&posNum(x.pct)&&x.pct<=1)))
+    e.push('rpeTable must be a list of {rpe, pct}, pct a fraction of the max, at most 1');
   if(p.sections!=null&&(!Array.isArray(p.sections)||!p.sections.every(x=>isObj(x)&&isText(x.title)&&isTextList(x.items))))
     e.push('sections must be a list of {title, items:[text]}');
   if(p.warmup!=null&&!isTextList(p.warmup))e.push('warmup must be a list of text lines');
@@ -253,7 +260,7 @@ export const CLASSIC_CHECKIN=[{id:'bw',label:'Bodyweight',type:'number',unit:'kg
   {id:'appetite',label:'Appetite',type:'scale',min:1,max:5},{id:'motivation',label:'Motivation',type:'scale',min:1,max:5},{id:'note',label:'Week notes',type:'text'}];
 export const CLASSIC_EXTRA=[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']},{id:'trap',label:'Left trap status / notes',type:'text'}];
 // The RPE chart the HLM block has always used for its max estimate.
-export const CLASSIC_RPE=[[7,.892],[7.5,.907],[8,.922],[8.5,.939],[9,.955],[9.5,.978],[10,1]];
+export const CLASSIC_RPE=[[7,.892],[7.5,.907],[8,.922],[8.5,.939],[9,.955],[9.5,.978],[10,1]].map(([rpe,pct])=>({rpe,pct}));
 const V1_REFS={squat:'Squat 1RM',bench:'Bench 1RM',dead:'Deadlift 1RM'};
 const V1_SERIES={squat:'Squat',bench:'Bench',dead:'Deadlift'};
 // A version 1 program as a version 2 plan. orm is the app's 1RM settings {s, b, d}, which version 1 loads were relative to.

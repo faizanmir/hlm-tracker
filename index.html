@@ -161,9 +161,9 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,do
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // ?v= is the release tag. GitHub Pages lets browsers cache files for 10 minutes, so a new index.html could otherwise load an
 // old program.js and stop on a missing import. Change the tag in both imports whenever program.js or config.js changes.
-import {firebaseConfig} from "./config.js?v=2026-12-14.1";
+import {firebaseConfig} from "./config.js?v=2026-12-14.2";
 import {MON,dstr,isObj,PHASES,parseDate,validateProgram,csvToProgram,programId,overlapErrors,isoDate,CSV_TEMPLATE,HLM_SPAN,
-  DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "./program.js?v=2026-12-14.1";
+  DEFAULT_FIELDS,LOG_KEY,resolveLoad,upgradeV1,estimateMax} from "./program.js?v=2026-12-14.2";
 (function(){
 // ---------- Program (mirrors the spreadsheet formulas) ----------
 const START = parseDate(HLM_SPAN.start);
@@ -752,7 +752,7 @@ function setInput(ex,st,f,a,idp,si){
   return `<input type="text" inputmode="${mode}" id="i-${idp}-${FIELD_SUFFIX[f]}" data-k="${key}" value="${esc(a[key])}" placeholder="${esc(ph)}" aria-label="${esc(label)}">`}
 // Estimated max from the heaviest ticked set of the exercises that estimate ref, in week w.
 function estimateCard(w,ref,ex){const b=bestFor(w,e=>e.estimate===ref),r=(B.plan.refs||{})[ref]||{};
-  const est=b&&b.rpe!==''?estimateMax(b.w,b.rpe,B.plan):null,rpes=(B.plan.rpeTable||[]).map(x=>x[0]);
+  const est=b&&b.rpe!==''?estimateMax(b.w,b.rpe,B.plan):null,rpes=(B.plan.rpeTable||[]).map(x=>x.rpe);
   const diff=est!=null&&typeof r.value==='number'?est-r.value:null;
   return `<div class="card"><div class="eyebrow">Max estimate · ${esc(ex.track||r.name||ref)}</div><p style="margin:6px 0 0">${b?`Heaviest single ${fmtSet(b)} → <strong>${est?fmt(est)+' '+B.units+' est. max':`needs RPE ${Math.min(...rpes)}–${Math.max(...rpes)}`}</strong>${diff!=null?` <span class="muted">(${diff>=0?'+':''}${fmt(diff)} vs current input)</span>`:''}`:'Tick your singles with their RPE and the estimate appears here.'}</p></div>`}
 
@@ -802,7 +802,7 @@ function renderBlock(){
       let b=null;for(const w of weeks){const x=bestFor(w,e=>e.estimate===ref);if(x&&(!b||x.w>b.w))b=x}
       const e=b&&b.rpe!==''?estimateMax(b.w,b.rpe,plan):null,v=refs[ref].value,ch=e!=null&&typeof v==='number'?e-v:null;
       h+=`<tr><td>${esc(est.find(x=>x.it.estimate===ref).it.track||refs[ref].name)}</td><td class="num">${fmtSet(b)}</td><td class="num">${e?fmt(e):'–'}</td><td class="num">${ch!=null?(ch>=0?'+':'')+fmt(ch):'–'}</td></tr>`}
-    h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a[0]-b[0]).map(([r,f])=>`${r} = ${fmt(+(f*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the reference values for the next block.</p></div>`}
+    h+=`</tbody></table><p class="note" style="margin-top:8px">RPE chart: ${[...plan.rpeTable].sort((a,b)=>a.rpe-b.rpe).map(x=>`${x.rpe} = ${fmt(+(x.pct*100).toFixed(1))}%`).join(', ')}. Copy each estimate into the reference values for the next block.</p></div>`}
   h+=renderUpload();
   h+=`<div class="card"><h3>Your data</h3><p class="note" style="margin-bottom:10px">Signed in as ${esc(S.user.email)}. Logs sync through Firestore and keep working offline.</p><div class="flex"><button class="btn ghost" id="export">Export JSON</button><label class="btn ghost" for="import-file" style="display:inline-block">Import JSON</label><input type="file" id="import-file" accept="application/json" hidden><button class="btn ghost" id="signout">Sign out</button></div></div>`;
   return h;
