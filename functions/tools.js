@@ -26,7 +26,7 @@ comes from the plan as written. A JSON document:
  checkin?: [{id, label, type: "number" | "scale" | "text", unit?, min?, max?}]   the weekly check-in form,
  readiness?: [same shape as checkin]   a short form at the top of every training day (e.g. energy, soreness 1-5), logged per session,
  weekMeta?: {"1": {label, rule?: text shown on every day of the week, scheme?: short text}},
- views?: {charts?: [{title, metrics: [metric], range?: {min, max}}], compare?: [{label, metric}]},
+ views?: {charts?: [{title, metrics: [metric], range?: {min, max}}], compare?: [{label, metric}], records?: [track]},
  days: {"w1-mon": {type: "train" | "recovery" | "rest", title?, text? (recovery/rest), warmup?: [text] (replaces the plan warm-up that day),
    items?: [{id, name, note?, rpe?, track?: series name (exercises with the same track form one line on charts, e.g. "Bench"),
      singles?: true for heavy singles, fields?: subset of ["load","reps","time","distance","rpe"] (default load, reps, rpe),
@@ -37,7 +37,9 @@ load is the final weight in units (102.5) or text ("RPE 8", "Light"). Percentage
 reps is a number or text ("8-10", "30s"); time is seconds or text; distance a number in distanceUnit or text; rpe a number or text.
 metric: "sets" | "volume" | "distance" | "time" (weekly totals, drawn as bars, alone in their chart) | "top:<track>" (heaviest
 ticked set of that track) | "checkin:<id>" (a check-in field). top and checkin metrics are lines and can share a chart.
-A plan without views shows no charts and no comparisons.
+records lists tracks (e.g. "Bench", each a track in this plan) whose best sets the app shows: per rep count, the heaviest
+ticked set across every block with that track and the same units. Nothing is estimated.
+A plan without views shows no charts, no comparisons and no records.
 Day keys are w{week}-{mon|tue|wed|thu|fri|sat|sun}. Days not listed are rest days.
 Exercise ids are lowercase letters, digits and dashes, unique within a day.
 Logged sets are matched to exercises by id: when editing a block that already has logs, keep the ids of exercises that were logged.

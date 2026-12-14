@@ -85,6 +85,8 @@ export type Metric = string;
 export interface PlanViews {
   charts?: { title: string; metrics: Metric[]; range?: { min: number; max: number } }[];
   compare?: { label: string; metric: Metric }[];
+  /** Tracks whose best sets to list, per rep count, across every block. */
+  records?: string[];
 }
 /** A version 1 program: loads as kg, text or a percent of one of the three 1RM inputs. */
 export type ProgramV1 = Record<string, unknown>;

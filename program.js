@@ -71,7 +71,8 @@ export const PLAN_TEMPLATE={version:2,name:'Next block',start:'2027-01-04',weeks
   readiness:[{id:'energy',label:'Energy',type:'scale',min:1,max:5},{id:'sore',label:'Soreness',type:'scale',min:1,max:5},{id:'note',label:'Anything off?',type:'text'}],
   weekMeta:{'1':{label:'Base',rule:'One top set, then back-off sets.',scheme:'1 × 5 + 2 × 5'}},
   views:{charts:[{title:'Sets done',metrics:['sets']},{title:'Top set (kg)',metrics:['top:Bench','top:Squat']},{title:'Bodyweight (kg)',metrics:['checkin:bw']}],
-    compare:[{label:'Sets done',metric:'sets'},{label:'Bench top set',metric:'top:Bench'},{label:'Squat top set',metric:'top:Squat'},{label:'Sleep',metric:'checkin:sleep'}]},
+    compare:[{label:'Sets done',metric:'sets'},{label:'Bench top set',metric:'top:Bench'},{label:'Squat top set',metric:'top:Squat'},{label:'Sleep',metric:'checkin:sleep'}],
+    records:['Bench','Squat']},
   days:{
     'w1-mon':{type:'train',title:'Upper',items:[
       {id:'bench',name:'Bench Press',track:'Bench',rpe:'7-8',note:'2ct pause',rest:180,extra:[{id:'speed',label:'Bar speed',type:'choice',options:['Fast','Normal','Slow','Grind']}],
@@ -97,7 +98,9 @@ export function parsePlanJSON(text){
 //  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
 //  readiness?: [same field shape as checkin]   asked at the top of every training day; logged in the session as ready:{id: value}
 //  weekMeta?: {"1": {label, rule?, scheme?}},
-//  views?: {charts?: [{title, metrics:[metric], range?: {min, max}}], compare?: [{label, metric}]}
+//  views?: {charts?: [{title, metrics:[metric], range?: {min, max}}], compare?: [{label, metric}], records?: [track]}
+//    records: tracks (e.g. "Bench") whose best sets to list: per rep count, the heaviest ticked set across every block,
+//    matched by track name and units. Each must be a track in this plan.
 //    what the Week log charts and the Compare tab show; a plan without views shows none. metric: "sets" | "volume" |
 //    "distance" | "time" (weekly totals, drawn as bars, one per chart) | "top:<track>" (heaviest ticked set of that
 //    track) | "checkin:<id>" (a check-in field); "top:" and "checkin:" metrics are drawn as lines and can share a chart.
@@ -142,8 +145,8 @@ function formErrors(list,name){
     if(!CHECKIN_TYPES.includes(c.type))e.push(`${at}: type must be number, scale or text`);
     if(c.type==='scale'&&(c.min!=null||c.max!=null)&&!(Number.isInteger(c.min)&&Number.isInteger(c.max)&&c.min<c.max&&c.max-c.min<=10))e.push(`${at}: a scale needs whole-number min < max, at most 10 apart`)});
   return e}
-// Problems with a plan's views, given its check-in fields.
-function viewErrors(v,checkin){
+// Problems with a plan's views, given its check-in fields and days (for the tracks that records may name).
+function viewErrors(v,checkin,days){
   const e=[];if(!isObj(v))return ['views must be an object'];
   const ids=new Set(Array.isArray(checkin)?checkin.filter(isObj).map(c=>c.id):[]);
   const metricError=m=>{if(typeof m!=='string')return 'a metric must be text';
@@ -166,7 +169,18 @@ function viewErrors(v,checkin){
       if(!isObj(r)){e.push(`${at}: not an object`);return}
       if(!isText(r.label))e.push(`${at}: label is required`);
       const me=metricError(r.metric);if(me)e.push(`${at}: ${me}`)})}
+  if(v.records!=null){
+    if(!Array.isArray(v.records)||v.records.length>20||!v.records.every(isText))e.push('views.records must be a list of up to 20 track names');
+    else{const tracks=planTracks(days),seen=new Set();
+      for(const t of v.records){
+        if(seen.has(t))e.push(`views.records: ${t} is listed twice`);seen.add(t);
+        if(!tracks.has(t))e.push(`views.records: no exercise in this plan has track "${t}"${tracks.size?` (tracks: ${[...tracks].join(', ')})`:''}`)}}}
   return e}
+// Every track name the plan's exercises use.
+function planTracks(days){
+  const out=new Set();
+  if(isObj(days))for(const d of Object.values(days))if(isObj(d)&&Array.isArray(d.items))for(const it of d.items)if(isObj(it)&&isText(it.track))out.add(it.track);
+  return out}
 export const DEFAULT_FIELDS=['load','reps','rpe'];
 export const REF_ID=/^[a-z0-9_-]{1,40}$/;
 const UNITS=['kg','lb'],DIST_UNITS=['km','mi','m'],CHECKIN_TYPES=['number','scale','text'],EXTRA_TYPES=['text','choice'];
@@ -218,7 +232,7 @@ export function validatePlanV2(id,p){
   if(p.warmup!=null&&!isTextList(p.warmup))e.push('warmup must be a list of text lines');
   if(p.checkin!=null)e.push(...formErrors(p.checkin,'checkin'));
   if(p.readiness!=null)e.push(...formErrors(p.readiness,'readiness'));
-  if(p.views!=null)e.push(...viewErrors(p.views,p.checkin));
+  if(p.views!=null)e.push(...viewErrors(p.views,p.checkin,p.days));
   if(!isObj(p.days)){e.push('days is required');return e}
   for(const [k,day] of Object.entries(p.days)){
     const m=DAYKEY.exec(k);if(!m){e.push(`${k}: day key must look like w1-mon`);continue}

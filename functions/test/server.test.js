@@ -242,6 +242,7 @@ test('program_format explains final loads, views, rest times, readiness and the 
   const f = (await call(client, 'program_format')).body;
   assert.match(f, /rest\?: seconds to rest after each set/);
   assert.match(f, /readiness\?: \[same shape as checkin\]/);
+  assert.match(f, /records\?: \[track\]/);
   assert.match(f, /Percentages are not accepted/);
   assert.match(f, /views\?:/);
   assert.match(f, /keep the ids of exercises that were logged/);

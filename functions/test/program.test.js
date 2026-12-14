@@ -114,6 +114,20 @@ test('views with unknown metrics, missing check-in fields or mixed totals are re
   ]);
 });
 
+test('views.records lists tracks of this plan, each once', () => {
+  const p = plan();
+  p.views = {records: ['Squat']};
+  assert.deepEqual(validatePlanV2('base', p), []);
+  p.views = {records: ['Squat', 'Squat', 'Bench']};
+  const e = validatePlanV2('base', p).join('\n');
+  assert.match(e, /views.records: Squat is listed twice/);
+  assert.match(e, /views.records: no exercise in this plan has track "Bench" \(tracks: Squat\)/);
+  for (const bad of ['Squat', [''], [3], Array(21).fill('Squat')]) {
+    p.views = {records: bad};
+    assert.match(validatePlanV2('base', p).join(), /views.records must be a list of up to 20 track names/, JSON.stringify(bad));
+  }
+});
+
 test('views must be an object with lists', () => {
   assert.deepEqual(validateProgram('base', {...plan(), views: []}), ['views must be an object']);
   assert.deepEqual(validateProgram('base', {...plan(), views: {charts: {}, compare: 'x'}}), ['views.charts must be a list', 'views.compare must be a list']);
