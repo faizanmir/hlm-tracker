@@ -112,3 +112,11 @@ test('on the profile the week and day strips are hidden', () => {
   expect(document.getElementById('weeks')!.hidden).toBe(true);
   expect(document.getElementById('days')!.hidden).toBe(true);
 });
+
+test('the app name is shown as written; a block name is not marked', () => {
+  render(<Shell title="trackr" brand sub="" sync="" picker={null} nav={null}><p /></Shell>);
+  expect(screen.getByRole('heading', {level: 1}).className).toBe('brand');
+  cleanup();
+  shell(nav());
+  expect(screen.getByRole('heading', {level: 1}).className).toBe('');
+});

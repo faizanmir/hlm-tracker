@@ -41,7 +41,6 @@ export function merge<T extends Record<string, unknown>>(target: T, src: Record<
   return target;
 }
 
-/** Original IDs of the HLM block's logs, before they were copied to hlm~ IDs. */
 /** An extra field (bar speed, notes…) of one exercise in a session, '' when not logged. */
 export function extraVal(s: Session | undefined, exId: string, fid: string): string {
   return ((s?.extra || {})[exId] || {})[fid] ?? '';

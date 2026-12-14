@@ -1,6 +1,6 @@
-# HLM Block Tracker
+# trackr
 
-Day-by-day tracker for the 11-week HLM powerlifting block (5 Oct – 20 Dec 2026).
+Day-by-day tracker for training blocks. Each block is a plan with final numbers, written and changed through an MCP server.
 Built with Vite, hosted on Firebase Hosting (https://hlm-tracker-jmelu.web.app); data in Firebase Firestore behind Google sign-in.
 
 ## Data model
@@ -8,8 +8,9 @@ Built with Vite, hosted on Firebase Hosting (https://hlm-tracker-jmelu.web.app);
 ```
 users/{uid}/settings/main      { s, b, d }                       // old 1RM inputs, no longer read
 users/{uid}/programs/{id}      plans with final numbers (format: top of validatePlanV2 in program.js, or MCP program_format)
-users/{uid}/sessions/w4-mon    { sets: { "bench-main": { "0": {w,r,rpe,done} } }, warm, speed, trap, notes, done }
-users/{uid}/weeks/w4           { bw, sleep, appetite, motivation, note }
+users/{uid}/sessions/{id}~w4-mon  { sets: { "bench-main": { "0": {w,r,rpe,done} } }, warm, extra, notes, done }
+users/{uid}/weeks/{id}~w4         { bw, sleep, appetite, motivation, note }
+users/{uid}/settings/profile      { weightClass, heightCm, birthDate, trainingYears, maxes, goals, notes }
 ```
 
 Writes are field-level merges (`setDoc(..., {merge:true})` with only the changed fragment),

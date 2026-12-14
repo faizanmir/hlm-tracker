@@ -44,7 +44,7 @@ const D=store.data;
 const S={user:null,authReady:false,sync:'Loading…',view:{tab:'train',week:1,day:0}};
 // Set by applyBlock once a block is chosen, which also moves the view to today.
 let TODAY=null;
-try{const v=JSON.parse(localStorage.getItem('hlm-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('trackr-view')||'null');if(v&&v.tab)S.view.tab=v.tab}catch(e){}
 
 // ---------- Firebase store ----------
 let fs=null, auth=null, uid=null;
@@ -81,12 +81,13 @@ function initStore(){
 }
 async function signIn(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){setSync('Sign-in failed – '+(e.code||'error'));console.warn(e)}}
 async function exportJSON(){
-  const data={app:'hlm-tracker',exportedAt:new Date().toISOString(),settings:D.settings,profile:D.profile,sessions:D.sessions,weeks:D.weeks,programs:D.programs};
+  const data={app:'trackr',exportedAt:new Date().toISOString(),settings:D.settings,profile:D.profile,sessions:D.sessions,weeks:D.weeks,programs:D.programs};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-  a.download='hlm-tracker-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+  a.download='trackr-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 async function importJSON(file){
-  try{const x=JSON.parse(await file.text());if(x.app!=='hlm-tracker')throw new Error('Not an HLM tracker export');
+  try{const x=JSON.parse(await file.text());// Exports made before the rename carry app:'hlm-tracker'.
+    if(x.app!=='trackr'&&x.app!=='hlm-tracker')throw new Error('Not a trackr export');
     const b=writeBatch(fs);
     if(x.settings)b.set(doc(fs,'users',uid,'settings','main'),{s:+x.settings.s,b:+x.settings.b,d:+x.settings.d,updatedAt:serverTimestamp()});
     if(x.profile&&!profileErrors(x.profile).length)b.set(doc(fs,'users',uid,'settings','profile'),Object.assign(clean(x.profile),{updatedAt:serverTimestamp()}),{merge:true});
@@ -155,7 +156,7 @@ const navActions={
 const pickActions=id=>{S.view.block=id;render();window.scrollTo(0,0)};
 // Everything on screen is drawn from S, the store's data and the selected block B.
 function render(){
-  const v=S.view,base={title:'Training tracker',sub:'',sync:S.sync,picker:null,nav:null};
+  const v=S.view,base={title:'trackr',brand:true,sub:'',sync:S.sync,picker:null,nav:null};
   if(!CONFIGURED||!S.user){page.show(shellView(base,gateView({configured:!!CONFIGURED,authReady:S.authReady,onSignIn:signIn})));return}
   base.account=accountHeader();
   const {list}=allBlocks();
@@ -184,7 +185,7 @@ async function saveUpload(){
   render()}
 function downloadText(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 // ---------- Events ----------
-function persistView(){if(S.view.tab==='profile')return;try{localStorage.setItem('hlm-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
+function persistView(){if(S.view.tab==='profile')return;try{localStorage.setItem('trackr-view',JSON.stringify({tab:S.view.tab}))}catch(e){}}
 
 initStore();
 })();

@@ -1,4 +1,4 @@
-# CLAUDE.md — HLM Block Tracker: hosting handoff
+# CLAUDE.md — trackr: hosting handoff
 
 The app is live at **https://hlm-tracker-jmelu.web.app** (Firebase Hosting). It is built with React + Vite + TypeScript:
 pure logic in `src/model/`, synced state in `src/store.ts`, every screen a React view in `src/views/`, and `src/main.js` as
@@ -6,11 +6,11 @@ the controller that wires Firebase, the store and the views together. The old Gi
 
 ## What this is
 
-A single-page web app for tracking Faizan's 11-week HLM powerlifting block day by day
-(block runs Mon 5 Oct 2026 → Sun 20 Dec 2026). It was converted from his spreadsheet
-`HLM_11_Week_Program_v2.xlsx`. For every session it shows the prescribed loads and logs
-kg / reps / RPE / done per set, plus bar speed, left-trap notes, session notes, a weekly
-recovery log (bodyweight, sleep/appetite/motivation 1–5).
+**trackr** is a single-page web app for following training blocks day by day. Each block is a plan stored in Firestore.
+For every session it shows the prescribed loads and logs what the plan asks for per set (kg / reps / RPE / done, or time
+and distance), plus any extra fields the plan defines (bar speed, notes), session notes and a weekly check-in.
+The first block it tracked was an 11-week powerlifting block (`programs/hlm`, 5 Oct → 20 Dec 2026), converted from a
+spreadsheet; it is now an ordinary plan like any other.
 It is a workout tracker: it works nothing out. Every load, label, chart and comparison comes from the plan as written,
 and plans are written and changed through the MCP server.
 
@@ -25,7 +25,7 @@ Decisions already made by the user — do not reopen them:
 | File | Purpose |
 |---|---|
 | `index.html` | CSS, and the header markup shown until the app's first render replaces `#root`. Vite's entry: it loads `src/main.js`. |
-| `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (plan upload, JSON backup import, HLM log copy), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
+| `src/main.js` | The controller: Firebase setup, sign-in, page state (`S`: user, sync status, tab, week, day, upload), the actions the views call, one-off writes (plan upload, JSON backup import), and `render()`, which draws the whole page through React. Imports Firebase from npm (`firebase@10.12.2`), `../program.js`, `../config.js` and `src/model/`. |
 | `src/model/` | Pure TypeScript, no DOM or Firebase: `dates` (week and day of a date), `format`, `block` (`planBlock`, `pickBlock`), `logs` (log IDs, merge, legacy copy, auto-tick), `stats` (progress, best sets, weekly totals), `upload` (JSON plan upload check and preview), `compare` (the Compare table's rows and changes), `charts` (chart scales and bar and line geometry), `views` (the plan's charts and Compare rows), `weeklog` (main-lift table), `train` (prescriptions, set inputs, ticks, the last-week line). Every input is a parameter, today's date included. Tests: `npm test` (Vitest, `src/**/*.test.ts`); `npm run build` runs them too. |
 | `src/views/` | React views: `Shell` (header with the profile button, tabs, week and day strips), `Profile` (Google account, lifter details, maxes, goals, notes), `Gate` (setup, loading, sign-in), one component per tab, `EmptyState`. Views get data and action callbacks as props and hold no synced state; `DraftField` keeps what is typed while a field has focus. `mount.tsx` holds the page root (`pageRoot`, synchronous renders) and one factory per view, since `src/main.js` has no JSX. Component tests use React Testing Library in jsdom. |
 | `program.d.ts` | Types for `program.js` (which stays JavaScript for the MCP server). Change both together. |
@@ -40,16 +40,15 @@ Decisions already made by the user — do not reopen them:
 
 ## Architecture (enough to debug, not to rewrite)
 
-- **The app has no program of its own.** Every block, the HLM block included, is a plan document in `programs/`.
-  The HLM block's loads were generated once from the spreadsheet formulas and checked against it; they now live only in
-  `programs/hlm` as final numbers (`sections` = rules, warnings and open items). Change them there, through the MCP server.
+- **The app has no program of its own.** Every block is a plan document in `programs/`, changed through the MCP server.
+  No block id is special: `hlm` can be edited and deleted like any other.
 - **Data model (Firestore):**
   ```
   users/{uid}/settings/main     { s, b, d, updatedAt }                  // old 1RM inputs; no longer read, kept in exports
   users/{uid}/sessions/w4-mon   { sets: { "<exerciseId>": { "<setIndex>": {w, r, rpe, done} } },
                                   warm: {"0":true,...}, extra: {"<exerciseId>": {"<fieldId>": value}}, notes, done, updatedAt }
-                                // set entries may also hold time and dist (cardio). Older docs keep bar speed and trap notes
-                                // at speed: {exerciseId} and trap: {exerciseId}; the app still reads them (extraVal).
+                                // set entries may also hold time and dist (cardio). Unprefixed IDs (w4-mon, w4) are the
+                                // first block's original logs: copied to hlm~ IDs on 13 Dec 2026, kept as a backup, never read.
   users/{uid}/weeks/w4          { bw, sleep, appetite, motivation, note, updatedAt }
   ```
   Session IDs: `w{1..11}-{mon|tue|wed|thu|fri|sat|sun}`. At most 77 session docs plus 11 week docs plus 1 settings doc.
@@ -57,7 +56,6 @@ Decisions already made by the user — do not reopen them:
   users/{uid}/programs/{programId}   plans; version 2 format documented above validatePlanV2() in program.js
   users/{uid}/sessions/{programId}~w1-mon , users/{uid}/weeks/{programId}~w1   logs for those plans
   users/{uid}/program_history/{programId}~{savedAt}   replaced versions {programId, savedAt, program}
-  users/{uid}/settings/migration     { hlmLogs: true } once the HLM logs are copied to hlm~ IDs
   users/{uid}/settings/profile       { weightClass, heightCm, birthDate, trainingYears, maxes: {squat, bench, deadlift}, goals, notes }
                                      // the lifter's profile (format and checks: profileErrors in program.js); display only,
                                      // edited in the app (photo button in the header) and through MCP get_profile / save_profile
@@ -69,19 +67,16 @@ Decisions already made by the user — do not reopen them:
   them: the app ignores them, and shows an old percent load as no load. A version 1 program is listed as needing a fix.
   `programs/hlm` was converted to final numbers on 14 Dec 2026; the version before is in `program_history`.
   With no valid program the app shows an empty state (upload, data tools).
-  HLM logs started at unprefixed IDs (w4-mon, w4). `migrateHLMLogs()` copies them to hlm~ IDs (fill-only, bar speed and trap
-  into `extra`), checks the copy against the server, then sets settings/migration; only then does the app read hlm~ IDs.
-  The originals are never changed or deleted. It runs once per sign-in, so sets logged since by an old app version are added.
   A program that fails `validateProgram()` is skipped and listed on the Block tab.
-- **Store** (`src/store.ts`, `createStore`): the synced data (`store.data`: sessions, weeks, programs, settings, migration),
+- **Store** (`src/store.ts`, `createStore`): the synced data (`store.data`: sessions, weeks, programs, settings, profile),
   one live listener per collection under `users/{uid}`, and the sync status. It reaches Firestore only through a `Remote`
   (`src/remote.ts` in the app, a fake in `src/store.test.ts`), and timers and the online flag are passed in too.
 - **Writes** go through `store.patch(col, id, fragment)`. It merges the fragment locally, debounces for 500 ms per document,
   then merge-writes **only the changed fields**, so two devices editing different sets of the same day don't clobber each
   other. Signing out (or in as someone else) sends any edit still waiting for its debounce first.
 - **Reads:** a document with an unsent local edit skips incoming snapshots. `store.subscribe` fires after each snapshot;
-  the page doesn't redraw while an input has focus (`requestRender` waits). One-off writes (plan upload, JSON backup import,
-  HLM log copy) still call Firestore directly from `src/main.js`.
+  the page doesn't redraw while an input has focus (`requestRender` waits). One-off writes (plan upload, JSON backup import)
+  still call Firestore directly from `src/main.js`.
 - **Offline:** `initializeFirestore(..., {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})})`.
 - **Auth:** `signInWithPopup(GoogleAuthProvider)`. The popup is used on purpose, not a redirect: redirect sign-in breaks under browser storage
   partitioning when the page's domain (`*.web.app`) differs from the auth domain (`*.firebaseapp.com`).
@@ -108,8 +103,8 @@ git author email; ask if they want a GitHub noreply address instead.
 ### 2. Firebase project
 ```bash
 firebase login
-# The project ID must be globally unique, e.g. hlm-tracker-<random 4-6 chars>
-firebase projects:create <PROJECT_ID> --display-name "HLM Tracker"
+# The project ID must be globally unique, e.g. trackr-<random 4-6 chars>
+firebase projects:create <PROJECT_ID> --display-name "trackr"
 firebase use --add <PROJECT_ID>          # writes .firebaserc
 ```
 
@@ -123,7 +118,7 @@ If `firestore:databases:create` isn't available in the installed CLI version, cr
 
 ### 4. Web app config → `config.js`
 ```bash
-firebase apps:create WEB "HLM Tracker" --project <PROJECT_ID>
+firebase apps:create WEB "trackr" --project <PROJECT_ID>
 firebase apps:sdkconfig WEB <APP_ID> --project <PROJECT_ID>
 ```
 Copy `apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId` into `config.js`, keeping the

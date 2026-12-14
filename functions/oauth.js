@@ -32,12 +32,12 @@ main{max-width:420px;padding:24px}h1{font-size:24px;margin:0 0 8px}p{color:#97A0
 button{font:600 16px system-ui;border:0;border-radius:8px;padding:12px 18px;background:#7F9CFF;color:#0E1115;cursor:pointer}`;
 
 function messagePage(text) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HLM Tracker</title><style>${PAGE_STYLE}</style></head><body><main><h1>HLM Tracker</h1><p>${escHtml(text)}</p></main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>trackr</title><style>${PAGE_STYLE}</style></head><body><main><h1>trackr</h1><p>${escHtml(text)}</p></main></body></html>`;
 }
 
 function signInPage(rid, firebaseConfig) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Claude to HLM Tracker</title><style>${PAGE_STYLE}</style></head>
-<body><main><h1>Connect Claude</h1><p>Claude is asking to read your HLM tracker and save programs to it. Sign in with the Google account you use for the tracker.</p>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Claude to trackr</title><style>${PAGE_STYLE}</style></head>
+<body><main><h1>Connect Claude</h1><p>Claude is asking to read your trackr data and save programs to it. Sign in with the Google account you use for the tracker.</p>
 <button id="go">Sign in with Google</button><p id="msg" role="status"></p></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -68,7 +68,7 @@ export function createOAuth({store, now, randomToken, verifyIdToken, ownerUid, f
     authorization_servers: [base],
     scopes_supported: ['programs'],
     bearer_methods_supported: ['header'],
-    resource_name: 'HLM Tracker',
+    resource_name: 'trackr',
   });
 
   const authorizationServerMetadata = base => ({
@@ -105,7 +105,7 @@ export function createOAuth({store, now, randomToken, verifyIdToken, ownerUid, f
   async function authorize(q, base) {
     const client = q.client_id ? await store.get('clients', String(q.client_id)) : null;
     if (!client || !client.redirect_uris.includes(q.redirect_uri)) {
-      return {status: 400, html: messagePage('This sign-in link is not valid. Remove and add the HLM Tracker connector in Claude again.')};
+      return {status: 400, html: messagePage('This sign-in link is not valid. Remove and add the trackr connector in Claude again.')};
     }
     const back = params => ({status: 302, location: withParams(q.redirect_uri, {...params, state: q.state, iss: base})});
     if (q.response_type !== 'code') return back({error: 'unsupported_response_type'});

@@ -46,7 +46,7 @@ Example plan:
 ${JSON.stringify(PLAN_TEMPLATE, null, 2)}`;
 
 export function createMcpServer({uid, data, now}) {
-  const server = new McpServer({name: 'hlm-tracker', version: '1.0.0'});
+  const server = new McpServer({name: 'trackr', version: '1.0.0'});
 
   server.registerTool('list_blocks', {
     title: 'List training blocks',

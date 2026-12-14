@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171B21">
-<title>HLM Block Tracker</title>
+<title>trackr</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -33,6 +33,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px 8px}
 h1{font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.02em;margin:0;text-transform:uppercase}
+h1.brand{text-transform:none}
 h1 small{font-family:var(--f-body);font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0;text-transform:none;margin-left:6px}
 .sync{font-size:12px;color:var(--muted);white-space:nowrap}
 .me{background:none;border:0;padding:0;margin-left:-4px;cursor:pointer;border-radius:50%;flex:none}
@@ -146,7 +147,7 @@ body{margin:0}
 <div id="root">
 <header>
   <div class="wrap">
-    <div class="top"><h1>Training tracker<small id="sub"></small></h1><span class="sync" id="sync">Loading…</span></div>
+    <div class="top"><h1 class="brand">trackr<small id="sub"></small></h1><span class="sync" id="sync">Loading…</span></div>
     <div class="tabs" role="group" aria-label="View">
       <button id="t-train" data-tab="train">Train</button>
       <button id="t-week" data-tab="week">Week log</button>

@@ -38,7 +38,7 @@ export type TrainDay = Extract<BlockDay, {type: 'train'}>;
 export interface Block {
   id: string;
   name: string;
-  /** Prefix of this block's log document IDs: "{id}~", or "" for HLM logs not yet copied to standard IDs. */
+  /** Prefix of this block's log document IDs: "{id}~". */
   prefix: string;
   start: Date;
   weeks: number;

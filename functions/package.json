@@ -1,5 +1,5 @@
 {
-  "name": "hlm-tracker-mcp",
+  "name": "trackr-mcp",
   "private": true,
   "type": "module",
   "main": "index.js",

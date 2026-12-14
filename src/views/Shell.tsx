@@ -14,6 +14,8 @@ const TABS: [Tab, string][] = [['train', 'Train'], ['week', 'Week log'], ['compa
 
 export interface ShellProps {
   title: string;
+  /** The title is the app name, shown as written rather than in capitals. */
+  brand?: boolean;
   sub: string;
   sync: string;
   /** Shown when there are two or more blocks to choose from. */
@@ -36,10 +38,10 @@ export interface NavProps {
   onDay(d: number): void;
 }
 
-export function Shell({title, sub, sync, picker, nav, account, children}: ShellProps) {
+export function Shell({title, brand, sub, sync, picker, nav, account, children}: ShellProps) {
   return <>
     <header><div className="wrap">
-      <div className="top"><h1>{title}<small id="sub">{sub}</small></h1>
+      <div className="top"><h1 className={brand ? 'brand' : undefined}>{title}<small id="sub">{sub}</small></h1>
         {picker && <select id="bpick" aria-label="Block" style={{width: 'auto'}} value={picker.selected} onChange={e => picker.onPick(e.target.value)}>
           {picker.blocks.map(b => <option value={b.id} key={b.id}>{b.name} · {dstr(b.start)}</option>)}
         </select>}
