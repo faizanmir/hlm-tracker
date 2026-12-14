@@ -44,3 +44,10 @@ test('cells show the value, a dash when empty, and the change underneath', () =>
   const vol = [...container.querySelectorAll('tbody tr')].find(tr => tr.firstChild?.textContent === 'Volume')!;
   expect([...vol.querySelectorAll('td')].slice(1).map(td => td.textContent)).toEqual(['–', '–']);
 });
+
+test('a plan with views shows the rows it lists, labelled as it says', () => {
+  const p = testPlan(); p.views = {compare: [{label: 'Bench best', metric: 'top:Bench'}]};
+  const b = planBlock('t', p, 'plan');
+  const {container} = render(<CompareTab block={b} stats={[week({top: {Bench: 80}}), week()]} currentWeek={1} goToWeek={vi.fn()} />);
+  expect([...container.querySelectorAll('tbody td:first-child')].map(td => td.textContent)).toEqual(['Bench best']);
+});

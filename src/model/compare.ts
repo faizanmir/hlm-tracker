@@ -2,6 +2,7 @@
 import type {Block} from './block';
 import {fmt, fmtVol, scaleRange} from './format';
 import type {WeekStats} from './stats';
+import {metricValue, parseMetric} from './views';
 
 export interface CompareCell {
   text: string;
@@ -38,27 +39,23 @@ function row(label: string, stats: WeekStats[], get: (x: WeekStats) => number | 
   return {label, cells};
 }
 
-/** A check-in value as a number; imported data may hold scale values as numeric strings. */
-function num(v: unknown): number | null {
-  if (typeof v === 'number') return v;
-  return typeof v === 'string' && v.trim() !== '' && !isNaN(+v) ? +v : null;
-}
-
-/** Rows for every metric the block has, given the stats of weeks 1..n in order. */
-export function compareRows(block: Block, stats: WeekStats[]): CompareRow[] {
+/** Rows for the plan's Compare metrics, given the stats of weeks 1..n in order. */
+export function compareRows(block: Block, stats: WeekStats[], rows: {label: string; metric: string}[]): CompareRow[] {
   const U = ' ' + block.units;
-  const rows = [row('Sets done', stats, x => (x.done ? x.pct : null), (v, x) => ({text: `${x.done}/${x.total}`, sub: v + '%'}), {noDelta: true})];
-  if (block.has.volume) rows.push(row('Volume', stats, x => x.vol || null, v => ({text: fmtVol(v, block.units)}), {dfmt: d => fmtVol(d, block.units)}));
-  if (block.has.distance) rows.push(row('Distance', stats, x => x.dist || null, v => ({text: fmt(v) + ' ' + block.distanceUnit}),
-    {dfmt: d => fmt(+d.toFixed(2)) + ' ' + block.distanceUnit}));
-  if (block.has.time) rows.push(row('Time', stats, x => x.mins || null, v => ({text: v + ' min'}), {dfmt: d => d + ' min'}));
-  for (const n of block.series) rows.push(row(n + ' top set', stats, x => x.top[n], v => ({text: fmt(v) + U}), {dfmt: d => fmt(d) + U}));
-  for (const f of block.checkin.filter(c => c.type === 'number')) {
-    const u = f.unit ? ' ' + f.unit : '';
-    rows.push(row(f.label, stats, x => num(x.ck[f.id]), v => ({text: fmt(v) + u}), {neutral: true, dfmt: d => fmt(+d.toFixed(1)) + u}));
-  }
-  for (const f of block.checkin.filter(c => c.type === 'scale')) {
-    rows.push(row(f.label, stats, x => num(x.ck[f.id]), v => ({text: v + '/' + scaleRange(f)[1]})));
-  }
-  return rows;
+  return rows.map(({label, metric}) => {
+    const m = parseMetric(metric), get = (x: WeekStats) => metricValue(m, x);
+    switch (m.kind) {
+      case 'sets': return row(label, stats, get, (v, x) => ({text: `${x.done}/${x.total}`, sub: v + '%'}), {noDelta: true});
+      case 'volume': return row(label, stats, get, v => ({text: fmtVol(v, block.units)}), {dfmt: d => fmtVol(d, block.units)});
+      case 'distance': return row(label, stats, get, v => ({text: fmt(v) + ' ' + block.distanceUnit}), {dfmt: d => fmt(+d.toFixed(2)) + ' ' + block.distanceUnit});
+      case 'time': return row(label, stats, get, v => ({text: v + ' min'}), {dfmt: d => d + ' min'});
+      case 'top': return row(label, stats, get, v => ({text: fmt(v) + U}), {dfmt: d => fmt(d) + U});
+      case 'checkin': {
+        const f = block.checkin.find(c => c.id === m.id);
+        if (f && f.type === 'scale') return row(label, stats, get, v => ({text: v + '/' + scaleRange(f)[1]}));
+        const u = f && f.unit ? ' ' + f.unit : '';
+        return row(label, stats, get, v => ({text: fmt(v) + u}), {neutral: true, dfmt: d => fmt(+d.toFixed(1)) + u});
+      }
+    }
+  });
 }

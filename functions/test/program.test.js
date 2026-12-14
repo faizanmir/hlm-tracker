@@ -122,3 +122,31 @@ test('every plan upgradeV1 produces can be stored in Firestore', () => {
   assert.deepEqual(validateProgram('t', v2), []);
   assert.ok(!JSON.stringify(v2).match(/\[\s*\[/), 'no list directly inside a list');
 });
+
+test('views listing charts and compare rows are valid', () => {
+  const p = {...plan(), views: {
+    charts: [{title: 'Volume', metrics: ['volume']}, {title: 'Squat', metrics: ['top:Squat']},
+      {title: 'Recovery', metrics: ['checkin:energy', 'checkin:bw'], range: {min: 1, max: 5}}],
+    compare: [{label: 'Sets done', metric: 'sets'}, {label: 'Energy', metric: 'checkin:energy'}]}};
+  assert.deepEqual(validateProgram('base', p), []);
+});
+
+test('views with unknown metrics, missing check-in fields or mixed totals are rejected, naming where', () => {
+  const p = {...plan(), views: {
+    charts: [{title: 'Mixed', metrics: ['volume', 'top:Squat']}, {metrics: ['sets']}, {title: 'Bad', metrics: ['speed']},
+      {title: 'Range', metrics: ['checkin:energy'], range: {min: 5, max: 1}}],
+    compare: [{label: 'Mood', metric: 'checkin:mood'}, {metric: 'sets'}]}};
+  assert.deepEqual(validateProgram('base', p), [
+    "views chart 1: a weekly total (sets, volume, distance, time) must be the chart's only metric",
+    'views chart 2: title is required',
+    'views chart 3: speed: must be sets, volume, distance, time, top:<track> or checkin:<id>',
+    'views chart 4: range must be {min, max} with min below max',
+    'views compare row 1: checkin:mood: no check-in field with that id',
+    'views compare row 2: label is required',
+  ]);
+});
+
+test('views must be an object with lists', () => {
+  assert.deepEqual(validateProgram('base', {...plan(), views: []}), ['views must be an object']);
+  assert.deepEqual(validateProgram('base', {...plan(), views: {charts: {}, compare: 'x'}}), ['views.charts must be a list', 'views.compare must be a list']);
+});

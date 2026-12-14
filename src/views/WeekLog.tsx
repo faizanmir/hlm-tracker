@@ -5,10 +5,11 @@ import {dstr} from '../../program.js';
 import type {Block} from '../model/block';
 import {phaseLabel} from '../model/block';
 import {DAY_NAMES, dateOf} from '../model/dates';
-import {fmt, fmtSet, fmtVol, scaleRange} from '../model/format';
+import {fmt, fmtSet, scaleRange} from '../model/format';
 import type {Logs, WeekLog as WeekDoc} from '../model/logs';
 import type {WeekStats} from '../model/stats';
 import {weekStats} from '../model/stats';
+import {chartViews, metricValue, planViews} from '../model/views';
 import {weekLiftTable, weekPraise} from '../model/weeklog';
 import {BarChart, LineChart} from './Charts';
 import {DraftField} from './DraftField';
@@ -29,9 +30,6 @@ export interface WeekLogProps {
   actions: WeekLogActions;
 }
 
-const SERIES_COLORS = ['var(--vol)', 'var(--int)', 'var(--test)', 'var(--accent)', 'var(--done)', 'var(--warn)', 'var(--ink)'];
-const SCALE_COLORS = ['var(--accent)', 'var(--done)', 'var(--warn)', 'var(--vol)', 'var(--int)', 'var(--test)', 'var(--ink)'];
-
 export function WeekLog(p: WeekLogProps) {
   const {block, week: w} = p, k = block.wk(w);
   const range = `${DAY_NAMES[0]} ${dstr(dateOf(block.start, w, 0))} – ${DAY_NAMES[6]} ${dstr(dateOf(block.start, w, 6))}`;
@@ -48,32 +46,18 @@ export function WeekLog(p: WeekLogProps) {
 function Progress({block, logs, week, todayWeek}: WeekLogProps) {
   const st: WeekStats[] = Array.from({length: block.weeks}, (_, i) => weekStats(block, logs, i + 1));
   const pr = weekPraise(block, logs, week, todayWeek);
-  const vol = (v: number) => fmtVol(v, block.units), n = (v: number) => fmt(v), same = (v: number) => v;
   const common = {weeks: block.weeks, selected: week};
-  const scaleGroups: {range: [number, number]; fields: CheckinField[]}[] = [];
-  for (const c of block.checkin) {
-    if (c.type !== 'scale') continue;
-    const r = scaleRange(c), g = scaleGroups.find(x => x.range.join('–') === r.join('–'));
-    if (g) g.fields.push(c); else scaleGroups.push({range: r, fields: [c]});
-  }
+  const charts = chartViews(block, planViews(block));
   return <>
     <div className="card praise"><p className="big">{pr.big}</p>{pr.lines.length > 0 && <ul>{pr.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}</div>
-    <div className="card"><h3>Block progress</h3><div className="charts">
-      <Chart title="Sets done"><BarChart {...common} vals={st.map(x => (x.done ? x.pct : 0))} fmtY={v => v + '%'} fmtV={v => v + '%'} /></Chart>
-      {block.has.volume && <Chart title={`Volume (${block.units} × reps)`}><BarChart {...common} vals={st.map(x => x.vol)} fmtY={vol} fmtV={vol} /></Chart>}
-      {block.has.distance && <Chart title={`Distance (${block.distanceUnit})`}><BarChart {...common} vals={st.map(x => x.dist)} fmtY={n} fmtV={n} /></Chart>}
-      {block.has.time && <Chart title="Time (min)"><BarChart {...common} vals={st.map(x => x.mins)} fmtY={same} fmtV={same} /></Chart>}
-      {block.series.length > 0 && <Chart title={`Top set per main lift (${block.units})`}>
-        <LineChart {...common} fmtY={same} series={block.series.map((s, i) => ({name: s, color: SERIES_COLORS[i % SERIES_COLORS.length], vals: st.map(x => x.top[s])}))} />
-      </Chart>}
-      {block.checkin.filter(c => c.type === 'number').map(f => <Chart key={f.id} title={f.label + (f.unit ? ` (${f.unit})` : '')}>
-        <LineChart {...common} fmtY={same} series={[{name: f.label, color: 'var(--ink)', vals: st.map(x => x.ck[f.id] as number | null)}]} />
+    {charts.length > 0 && <div className="card"><h3>Block progress</h3><div className="charts">
+      {charts.map((c, i) => <Chart key={i} title={c.title}>{c.type === 'bar'
+        // A week with nothing logged has no bar.
+        ? <BarChart {...common} vals={st.map(x => metricValue(c.metric, x) ?? 0)} fmtY={c.fmt} fmtV={c.fmt} />
+        : <LineChart {...common} fmtY={v => v} fixed={c.range}
+          series={c.lines.map(l => ({name: l.name, color: l.color, vals: st.map(x => metricValue(l.metric, x))}))} />}
       </Chart>)}
-      {scaleGroups.map(g => <Chart key={g.range.join('–')} title={`Recovery markers (${g.range.join('–')})`}>
-        <LineChart {...common} fmtY={same} fixed={g.range}
-          series={g.fields.map((f, i) => ({name: f.label, color: SCALE_COLORS[i % SCALE_COLORS.length], vals: st.map(x => x.ck[f.id] as number | null)}))} />
-      </Chart>)}
-    </div></div>
+    </div></div>}
   </>;
 }
 

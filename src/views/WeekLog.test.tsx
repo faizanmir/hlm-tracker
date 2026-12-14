@@ -75,3 +75,17 @@ test('a week with no check-in document shows empty fields', () => {
   // By id: the label around the rating group also names its first button (existing markup, kept for now).
   expect(document.getElementById('rt-sleep-1')?.getAttribute('aria-pressed')).toBe('false');
 });
+
+test('a plan with views draws only the charts it lists, titled as it says', () => {
+  const p = testPlan(); p.views = {charts: [{title: 'Bench progress', metrics: ['top:Bench']}]};
+  const b = planBlock('t', p, 'plan');
+  const {container} = render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} todayWeek={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
+  expect([...container.querySelectorAll('.chart > .eyebrow')].map(e => e.textContent)).toEqual(['Bench progress']);
+});
+
+test('a plan whose views list no charts has no progress card', () => {
+  const p = testPlan(); p.views = {compare: []};
+  const b = planBlock('t', p, 'plan');
+  render(<WeekLog block={b} logs={logsOf(b, {}, {})} week={1} todayWeek={1} checkin={undefined} actions={{setCheckin: vi.fn(), commit: vi.fn()}} />);
+  expect(screen.queryByRole('heading', {name: 'Block progress'})).toBeNull();
+});

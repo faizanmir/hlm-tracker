@@ -148,6 +148,10 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,
 //  warmup?: [text],
 //  checkin?: [{id, label, type:"number"|"scale"|"text", unit?, min?, max?}]   the weekly check-in form
 //  weekMeta?: {"1": {label, ph?:"vol|int|del|test", n?, deload?, test?, rule?, scheme?}},
+//  views?: {charts?: [{title, metrics:[metric], range?: {min, max}}], compare?: [{label, metric}]}
+//    what the Week log charts and the Compare tab show. metric: "sets" | "volume" | "distance" | "time" (weekly totals,
+//    drawn as bars, one per chart) | "top:<track>" (heaviest ticked set of that track) | "checkin:<id>" (a check-in
+//    field); "top:" and "checkin:" metrics are drawn as lines and can share a chart.
 //  days: {"w1-mon": {type:"train"|"recovery"|"rest", title?, text?, warmup?:[text],
 //    items?: [{id, name, note?, rpe?, track?: series name for charts (exercises with the same name form one line, e.g. "Bench"),
 //      singles?: true for heavy singles,
@@ -159,6 +163,32 @@ export const CSV_TEMPLATE=`week,day,type,day_title,exercise,lift,sets,reps,load,
 // time: seconds or text ("20:00"). distance: a number in distanceUnit, or text. reps: a number or text ("8-10", "30s").
 // Days that are not listed are rest days.
 export const SET_FIELDS=['load','reps','time','distance','rpe'];
+export const TOTAL_METRICS=['sets','volume','distance','time'];
+// Problems with a plan's views, given its check-in fields.
+function viewErrors(v,checkin){
+  const e=[];if(!isObj(v))return ['views must be an object'];
+  const ids=new Set(Array.isArray(checkin)?checkin.filter(isObj).map(c=>c.id):[]);
+  const metricError=m=>{if(typeof m!=='string')return 'a metric must be text';
+    if(TOTAL_METRICS.includes(m))return null;
+    if(/^top:./.test(m))return null;
+    if(/^checkin:/.test(m))return ids.has(m.slice(8))?null:`${m}: no check-in field with that id`;
+    return `${m}: must be sets, volume, distance, time, top:<track> or checkin:<id>`};
+  if(v.charts!=null){
+    if(!Array.isArray(v.charts))e.push('views.charts must be a list');
+    else v.charts.forEach((c,i)=>{const at=`views chart ${i+1}`;
+      if(!isObj(c)){e.push(`${at}: not an object`);return}
+      if(!isText(c.title))e.push(`${at}: title is required`);
+      if(!Array.isArray(c.metrics)||!c.metrics.length){e.push(`${at}: metrics must be a non-empty list`);return}
+      for(const m of c.metrics){const me=metricError(m);if(me)e.push(`${at}: ${me}`)}
+      if(c.metrics.some(m=>TOTAL_METRICS.includes(m))&&c.metrics.length>1)e.push(`${at}: a weekly total (${TOTAL_METRICS.join(', ')}) must be the chart's only metric`);
+      if(c.range!=null&&!(isObj(c.range)&&typeof c.range.min==='number'&&typeof c.range.max==='number'&&c.range.min<c.range.max))e.push(`${at}: range must be {min, max} with min below max`)})}
+  if(v.compare!=null){
+    if(!Array.isArray(v.compare))e.push('views.compare must be a list');
+    else v.compare.forEach((r,i)=>{const at=`views compare row ${i+1}`;
+      if(!isObj(r)){e.push(`${at}: not an object`);return}
+      if(!isText(r.label))e.push(`${at}: label is required`);
+      const me=metricError(r.metric);if(me)e.push(`${at}: ${me}`)})}
+  return e}
 export const DEFAULT_FIELDS=['load','reps','rpe'];
 export const REF_ID=/^[a-z0-9_-]{1,40}$/;
 const UNITS=['kg','lb'],DIST_UNITS=['km','mi','m'],CHECKIN_TYPES=['number','scale','text'],EXTRA_TYPES=['text','choice'];
@@ -223,6 +253,7 @@ export function validatePlanV2(id,p){
       if(!isText(c.label))e.push(`${at}: label is required`);
       if(!CHECKIN_TYPES.includes(c.type))e.push(`${at}: type must be number, scale or text`);
       if(c.type==='scale'&&(c.min!=null||c.max!=null)&&!(Number.isInteger(c.min)&&Number.isInteger(c.max)&&c.min<c.max&&c.max-c.min<=10))e.push(`${at}: a scale needs whole-number min < max, at most 10 apart`)})}}
+  if(p.views!=null)e.push(...viewErrors(p.views,p.checkin));
   if(!isObj(p.days)){e.push('days is required');return e}
   for(const [k,day] of Object.entries(p.days)){
     const m=DAYKEY.exec(k);if(!m){e.push(`${k}: day key must look like w1-mon`);continue}

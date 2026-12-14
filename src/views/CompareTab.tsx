@@ -2,6 +2,7 @@
 import type {Block} from '../model/block';
 import type {CompareCell} from '../model/compare';
 import {compareRows} from '../model/compare';
+import {planViews} from '../model/views';
 import type {WeekStats} from '../model/stats';
 
 export interface CompareTabProps {
@@ -26,7 +27,7 @@ export function CompareTab({block, stats, currentWeek, goToWeek}: CompareTabProp
           <button style={{color: 'var(--ph)'}} onClick={() => goToWeek(w)}>W{w}<br />{block.wk(w).label}</button>
         </th>
       ))}</tr></thead>
-      <tbody>{compareRows(block, stats).map(row => (
+      <tbody>{compareRows(block, stats, planViews(block).compare || []).map(row => (
         <tr key={row.label}><td>{row.label}</td>
           {row.cells.map((c, i) => <td className={'num' + cur(i + 1)} key={i}><Cell cell={c} /></td>)}</tr>
       ))}</tbody>

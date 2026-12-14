@@ -71,7 +71,14 @@ export interface Plan {
   warmup?: string[];
   checkin?: CheckinField[];
   weekMeta?: Record<string, WeekMeta>;
+  views?: PlanViews;
   days: Record<string, PlanDay>;
+}
+/** "sets" | "volume" | "distance" | "time" | "top:<track>" | "checkin:<id>" */
+export type Metric = string;
+export interface PlanViews {
+  charts?: { title: string; metrics: Metric[]; range?: { min: number; max: number } }[];
+  compare?: { label: string; metric: Metric }[];
 }
 /** A version 1 program: loads as kg, text or a percent of one of the three 1RM inputs. */
 export type ProgramV1 = Record<string, unknown>;
@@ -103,6 +110,7 @@ export function overlapErrors(id: string, p: { start: string; weeks: number }, l
 export function isoDate(d: Date): string;
 export const CSV_TEMPLATE: string;
 export const SET_FIELDS: SetField[];
+export const TOTAL_METRICS: string[];
 export const DEFAULT_FIELDS: SetField[];
 export const REF_ID: RegExp;
 export function roundTo(x: number, step: number): number;
